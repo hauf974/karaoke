@@ -8,6 +8,8 @@ class WorkerSettings(BaseSettings):
 
     data_dir: Path = Path("/data")
     work_dir: Path = Path("/tmp")
+    library_dir: Path = Path("/library")
+    torch_threads: int = 1
     poll_seconds: float = 5.0
     local_mode_sleep_seconds: float = 30.0
 

@@ -7,6 +7,11 @@ dependencies = [
     "sqlalchemy>=2.0",
     "pydantic-settings>=2.6",
     "yt-dlp",
+    "torch",
+    "torchaudio",
+    "demucs",
+    "diffq",
+    "numpy",
 ]
 
 [project.optional-dependencies]
@@ -25,3 +30,4 @@ include = ["worker*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["slow: tests chargeant le vrai modèle Demucs (python -m pytest -m \"not slow\" pour les ignorer)"]

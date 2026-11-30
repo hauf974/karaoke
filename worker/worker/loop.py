@@ -140,7 +140,12 @@ def tick(session_factory: SessionFactory, pipeline: Pipeline) -> TickResult:
 
 def run(settings: WorkerSettings | None = None, pipeline: Pipeline | None = None) -> None:
     settings = settings or WorkerSettings()
-    pipeline = pipeline or partial(orchestrator.run, work_root=settings.work_dir)
+    pipeline = pipeline or partial(
+        orchestrator.run,
+        work_root=settings.work_dir,
+        library_dir=settings.library_dir,
+        torch_threads=settings.torch_threads,
+    )
     engine = create_db_engine(settings.database_path)
     initialise_schema(engine)
     session_factory = create_session_factory(engine)

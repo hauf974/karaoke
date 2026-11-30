@@ -17,6 +17,8 @@ class DownloadResult:
     uploader: str | None
     title: str | None
     duration_seconds: float | None
+    artist: str | None = None
+    track: str | None = None
 
 
 def build_query(pipeline_input: PipelineInput) -> str:
@@ -55,6 +57,8 @@ def download_audio(pipeline_input: PipelineInput, workdir: Path) -> DownloadResu
         uploader=info.get("uploader"),
         title=info.get("title"),
         duration_seconds=info.get("duration"),
+        artist=info.get("artist"),
+        track=info.get("track"),
     )
 
 
