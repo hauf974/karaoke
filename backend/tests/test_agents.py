@@ -1,8 +1,11 @@
+import asyncio
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
+from app.maintenance import requeue_expired_jobs, run_maintenance
 from app.models import ImportJob, ImportStatus, LocalAgent
 from app.routes import admin_agents
 from tests.conftest import ADMIN_PASSWORD, REMOTE_PASSWORD
@@ -209,3 +212,224 @@ def test_a_heartbeat_brings_an_agent_back_online(admin, clock):
     admin.put(f"{BASE}/{AGENT}/heartbeat")
 
     assert admin.get(BASE).json()[0]["online"] is True
+
+
+# --- Prise, tenue et clôture des demandes (bloc C) ---------------------------------
+
+def claim(client, agent_id=AGENT):
+    return client.post(f"{BASE}/{agent_id}/claim-next")
+
+
+def test_claim_next_takes_the_oldest_pending_job(admin, clock):
+    register(admin)
+    first = add_job(admin)
+    second = add_job(admin)
+
+    response = claim(admin)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == first
+    assert (body["status"], body["assigned_agent_id"], body["attempts"]) == ("running", AGENT, 1)
+    assert body["locked_until"] == "2026-12-01T20:10:00Z"
+    assert read_job(admin, second).status is ImportStatus.PENDING
+
+
+def test_two_claims_in_a_row_return_different_jobs_then_nothing(admin):
+    register(admin)
+    register(admin, agent_id=OTHER, name="autre")
+    only = add_job(admin)
+
+    first = claim(admin)
+    second = claim(admin, OTHER)
+
+    assert first.status_code == 200 and first.json()["id"] == only
+    assert second.status_code == 204
+    assert read_job(admin, only).assigned_agent_id == AGENT
+
+
+def test_claim_ignores_jobs_that_are_not_pending(admin):
+    register(admin)
+    for state in (ImportStatus.RUNNING, ImportStatus.DONE, ImportStatus.ERROR):
+        add_job(admin, status=state)
+    assert claim(admin).status_code == 204
+
+
+def test_claim_on_an_empty_queue_is_204_with_no_body(admin):
+    register(admin)
+    response = claim(admin)
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+def test_claim_by_an_unregistered_agent_is_404(admin):
+    add_job(admin)
+    assert claim(admin).status_code == 404
+    assert read_job(admin, 1).status is ImportStatus.PENDING
+
+
+def test_claim_counts_attempts_and_clears_a_previous_error(admin):
+    register(admin)
+    add_job(admin, attempts=1, error_message="ancienne erreur")
+
+    body = claim(admin).json()
+
+    assert body["attempts"] == 2
+    assert body["error_message"] is None
+
+
+def test_claim_refreshes_the_agent_presence(admin, clock):
+    register(admin)
+    clock.advance(30)
+    claim(admin)
+    with admin.app.state.session_factory() as session:
+        assert session.get(LocalAgent, AGENT).last_seen == clock.now
+
+
+def test_renew_lock_pushes_the_expiry_back(admin, clock):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+    clock.advance(500)
+
+    response = admin.put(f"{BASE}/{AGENT}/jobs/{job_id}/renew-lock")
+
+    assert response.status_code == 200
+    expected = clock.now + timedelta(seconds=admin_agents.JOB_LOCK_SECONDS)
+    assert read_job(admin, job_id).locked_until == expected
+    with admin.app.state.session_factory() as session:
+        assert session.get(LocalAgent, AGENT).last_seen == clock.now
+
+
+def test_renew_lock_is_refused_to_an_agent_that_does_not_hold_the_job(admin):
+    register(admin)
+    register(admin, agent_id=OTHER, name="autre")
+    job_id = add_job(admin)
+    claim(admin)
+
+    assert admin.put(f"{BASE}/{OTHER}/jobs/{job_id}/renew-lock").status_code == 409
+    assert admin.put(f"{BASE}/{AGENT}/jobs/999/renew-lock").status_code == 404
+    assert admin.put(f"{BASE}/nobody/jobs/{job_id}/renew-lock").status_code == 404
+
+
+def test_fail_marks_the_job_as_error_and_releases_it(admin):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+
+    response = admin.put(
+        f"{BASE}/{AGENT}/jobs/{job_id}/fail", json={"error_message": "yt-dlp : 403"}
+    )
+
+    assert response.status_code == 200
+    job = read_job(admin, job_id)
+    assert job.status is ImportStatus.ERROR
+    assert job.error_message == "yt-dlp : 403"
+    assert (job.assigned_agent_id, job.locked_until) == (None, None)
+    assert claim(admin).status_code == 204
+
+
+def test_fail_requires_a_message_and_ownership(admin):
+    register(admin)
+    register(admin, agent_id=OTHER, name="autre")
+    job_id = add_job(admin)
+    claim(admin)
+
+    assert admin.put(f"{BASE}/{AGENT}/jobs/{job_id}/fail", json={}).status_code == 422
+    assert (
+        admin.put(f"{BASE}/{OTHER}/jobs/{job_id}/fail", json={"error_message": "x"}).status_code
+        == 409
+    )
+    assert read_job(admin, job_id).status is ImportStatus.RUNNING
+
+
+def test_job_routes_reject_anonymous(client):
+    assert client.post(f"{BASE}/{AGENT}/claim-next").status_code == 401
+    assert client.put(f"{BASE}/{AGENT}/jobs/1/renew-lock").status_code == 401
+    assert client.put(f"{BASE}/{AGENT}/jobs/1/fail", json={"error_message": "x"}).status_code == 401
+
+
+# --- Maintenance des verrous ------------------------------------------------------
+
+
+def requeue(client, now):
+    return requeue_expired_jobs(client.app.state.session_factory, now)
+
+
+def test_expired_lock_puts_the_job_back_in_the_queue(admin, clock):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+    # L'agent reste présent : seul le verrou périmé compte.
+    clock.advance(admin_agents.JOB_LOCK_SECONDS - 1)
+    admin.put(f"{BASE}/{AGENT}/jobs/{job_id}/renew-lock")
+    assert requeue(admin, clock.now) == 0
+
+    with admin.app.state.session_factory() as session:
+        session.get(ImportJob, job_id).locked_until = clock.now - timedelta(seconds=1)
+        session.commit()
+
+    assert requeue(admin, clock.now) == 1
+    job = read_job(admin, job_id)
+    assert (job.status, job.assigned_agent_id, job.locked_until) == (
+        ImportStatus.PENDING,
+        None,
+        None,
+    )
+    assert job.attempts == 1
+
+
+def test_a_silent_agent_loses_its_job_after_five_minutes(admin, clock):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+
+    clock.advance(admin_agents.AGENT_OFFLINE_SECONDS - 1)
+    assert requeue(admin, clock.now) == 0
+    assert read_job(admin, job_id).status is ImportStatus.RUNNING
+
+    clock.advance(2)
+    assert requeue(admin, clock.now) == 1
+    assert read_job(admin, job_id).status is ImportStatus.PENDING
+
+
+def test_a_beating_agent_keeps_its_job_beyond_the_lock_delay(admin, clock):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+    for _ in range(admin_agents.JOB_LOCK_SECONDS // 10 + 6):
+        clock.advance(10)
+        admin.put(f"{BASE}/{AGENT}/heartbeat")
+
+    assert requeue(admin, clock.now) == 0
+    assert read_job(admin, job_id).status is ImportStatus.RUNNING
+
+
+def test_maintenance_leaves_server_worker_jobs_alone(admin, clock):
+    running = add_job(admin, status=ImportStatus.RUNNING)
+    done = add_job(admin, status=ImportStatus.DONE, locked_until=clock.now - timedelta(days=1))
+
+    assert requeue(admin, clock.now + timedelta(days=1)) == 0
+    assert read_job(admin, running).status is ImportStatus.RUNNING
+    assert read_job(admin, done).status is ImportStatus.DONE
+
+
+def test_maintenance_loop_requeues_then_stops_on_cancel(admin):
+    job_id = add_job(
+        admin,
+        status=ImportStatus.RUNNING,
+        assigned_agent_id=AGENT,
+        locked_until=datetime(2000, 1, 1, tzinfo=UTC),
+    )
+
+    async def scenario() -> None:
+        task = asyncio.create_task(run_maintenance(admin.app.state.session_factory, 0.01))
+        await asyncio.sleep(0.3)
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        assert task.done()
+
+    asyncio.run(scenario())
+
+    assert read_job(admin, job_id).status is ImportStatus.PENDING

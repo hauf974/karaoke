@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import require_admin
 from ..db import get_session
-from ..models import ImportJob, ImportStatus
+from ..models import ImportChannel, ImportJob, ImportStatus
 
 router = APIRouter(
     prefix="/admin/imports",
@@ -51,6 +51,10 @@ class ImportRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     track_id: int | None
+    channel: ImportChannel
+    assigned_agent_id: str | None
+    locked_until: datetime | None
+    attempts: int
 
 
 @router.post("", response_model=ImportRead, status_code=status.HTTP_201_CREATED)

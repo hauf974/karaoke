@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -13,6 +14,7 @@ from .db import (
     create_session_factory,
     initialise_schema,
 )
+from .maintenance import run_maintenance
 from .routes import (
     admin,
     admin_agents,
@@ -36,9 +38,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for target in (app, api):
             target.state.engine = engine
             target.state.session_factory = session_factory
+        maintenance = asyncio.create_task(run_maintenance(session_factory))
         try:
             yield
         finally:
+            maintenance.cancel()
+            with suppress(asyncio.CancelledError):
+                await maintenance
             engine.dispose()
 
     app = FastAPI(title="Karaoké LTN", lifespan=lifespan)
