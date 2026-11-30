@@ -15,8 +15,15 @@ services:
     volumes:
       - karaoke_data:/data
       - karaoke_library:/library
+      # Monté en lecture-écriture pour que le script hash_password puisse
+      # mettre à jour les lignes ADMIN_PASSWORD_HASH et REMOTE_PASSWORD_HASH
+      # en place, sans copier-coller manuel.
+      - ./app.env:/app/app.env
     ports:
-      - "127.0.0.1:8080:8000"
+      # En dev, le serveur n'est pas exposé sur Internet, donc 0.0.0.0 est
+      # acceptable pour tester depuis le LAN. Surchargez WEB_BIND/WEB_PORT
+      # dans un .env à la racine (lu par compose) pour restreindre.
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8000"
     restart: unless-stopped
 
   worker:
