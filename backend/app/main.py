@@ -15,6 +15,7 @@ from .db import (
 )
 from .routes import (
     admin,
+    admin_agents,
     admin_imports,
     admin_library,
     admin_settings,
@@ -53,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = FastAPI(title="Karaoké LTN API")
     api.include_router(health.router)
     api.include_router(admin.router)
+    api.include_router(admin_agents.router)
     api.include_router(admin_imports.router)
     api.include_router(admin_library.router)
     api.include_router(admin_settings.router)
