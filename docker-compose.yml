@@ -1,0 +1,43 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    image: karaoke-web
+    env_file:
+      - path: app.env
+        required: true
+        format: raw
+    environment:
+      DATA_DIR: /data
+      STATIC_DIR: /app/static
+    volumes:
+      - karaoke_data:/data
+      - karaoke_library:/library
+    ports:
+      - "127.0.0.1:8080:8000"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    image: karaoke-worker
+    env_file:
+      - path: app.env
+        required: true
+        format: raw
+    volumes:
+      - karaoke_data:/data
+      - karaoke_library:/library
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2g
+    restart: unless-stopped
+
+volumes:
+  karaoke_data:
+  karaoke_library:
