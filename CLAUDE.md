@@ -81,8 +81,16 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 ## Jalon en cours
 
-- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Docker Compose, backend FastAPI, SQLite en mode WAL, front React, authentification de `/admin` et `/remote` par cookie de session signé, hashs bcrypt dans `app.env`. Tests pytest au vert. Fusion dans `main` en attente de validation d'Arnaud.
+- Jalon 0 (socle) : fusionné dans `main`.
+- Jalon 1 (pipeline d'import) : code livré sur la branche `jalon-1-pipeline`, non fusionné. Tests au vert (83 web, 55 worker). La démo de bout en bout n'a pas été validée sur le serveur de dev (3,8 Go de RAM : Demucs y swappe). Démo réelle à refaire sur le serveur de prod ou dans une VM pour trouver le seuil de RAM à partir duquel l'import automatique devient crédible.
+- Jalon 2 (demandes et worker local assisté) : préparé sur la branche `jalon-2-demandes`, pour un modèle plus léger. Détails et blocs à livrer dans `TODO.md` de cette branche.
 
-### Décisions prises pendant le jalon 0 qui s'écartent du cahier des charges
+### Décision structurante prise le 1er décembre 2026
+
+Hypothèse de pire cas retenue pour la suite : **l'import automatique ne fonctionnera pas sur le serveur de prod**. Les demandes de chansons sont stockées sur le serveur et traitées par un agent local `tools/local_worker.py` qui tourne sur le PC utilisé pour ouvrir /admin. Le conteneur worker du serveur reste présent mais désactivé par défaut. Voir la section 6 du cahier des charges.
+
+### Décisions prises pendant le jalon 0
+
+qui s'écartent du cahier des charges
 
 - Section 10 du cahier des charges : identifiant + mot de passe pour `/admin` et `/remote`. Décidé à l'implémentation de simplifier en **mot de passe seul**, pour que la télécommande d'animateur et l'administration se connectent en une étape. Les variables `ADMIN_USER` et `REMOTE_USER` ont disparu, seules `ADMIN_PASSWORD_HASH` et `REMOTE_PASSWORD_HASH` subsistent.

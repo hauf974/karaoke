@@ -1,6 +1,6 @@
 # Cahier des charges : application de karaoké LTN (version finale)
 
-État : cadrage terminé le 30 novembre 2026. Ce document est destiné à être transmis tel quel à Claude Code.
+État : cadrage terminé le 30 novembre 2026, révisé le 1er décembre 2026. Ce document est destiné à être transmis tel quel à Claude Code.
 
 ## 1. Contexte et objectif
 
@@ -10,7 +10,7 @@ Arnaud souhaite une application web de karaoké pour son établissement (LTN). E
 
 **Animateur** : pilote tout depuis une télécommande web (route /remote), inspirée de la télécommande de Karafun. La télécommande est disponible dans tous les modes.
 
-**Administrateur** : règle les options et gère la bibliothèque, les imports et les annonces (route /admin).
+**Administrateur** : règle les options, gère la bibliothèque, les annonces, et traite les demandes de chansons depuis un PC plus puissant que le serveur (route /admin).
 
 **Client (mode autonome uniquement)** : scanne un QR code affiché à l'écran, s'enregistre, ajoute des chansons. Il ne voit pas la file d'attente.
 
@@ -48,32 +48,51 @@ Arnaud souhaite une application web de karaoké pour son établissement (LTN). E
 
 - Champ de recherche unique, dynamique, sur artiste et titre, comme dans Karafun. Le même composant sert dans la télécommande et dans l'interface client.
 - Par défaut, seuls les titres de la bibliothèque locale sont affichés. En bas de liste, une proposition d'ajouter le titre s'il est absent.
-- Animateur : l'ajout lance directement l'import.
-- Client en mode autonome : saisie de l'artiste et du titre exact. Si la recherche yt-dlp est jugée suffisamment fiable, le téléchargement démarre automatiquement. Sinon, la demande passe en vérification et le titre sera disponible à la prochaine soirée. Remarque technique : yt-dlp ne fournit pas de score de pertinence natif, d'où le critère de fiabilité maison défini ci-dessous.
+- Animateur : l'ajout crée une **demande** (voir section 6). Le titre n'apparaît dans la bibliothèque qu'une fois le traitement effectué sur un PC d'administration.
+- Client en mode autonome : saisie de l'artiste et du titre exact. Dans tous les cas, la saisie du client crée une demande en attente. Le client reçoit un message volontairement vague de type « prochainement disponible », sans délai annoncé.
 
-* Critère de fiabilité pour l'import automatique côté client, trois conditions cumulées : le titre de la vidéo contient l'artiste et le titre demandés, la durée est comprise entre 2 et 8 minutes, et la vidéo n'est ni un live, ni une reprise, ni un remix. Ces versions ne sont traitées que si le client les a demandées explicitement dans sa saisie (par exemple en ajoutant « live » ou « remix » au titre).
-* Le client reçoit un message volontairement vague de type « prochainement disponible », sans délai annoncé.
+* Critère de fiabilité à appliquer lors du traitement d'une demande, trois conditions cumulées : le titre de la vidéo contient l'artiste et le titre demandés, la durée est comprise entre 2 et 8 minutes, et la vidéo n'est ni un live, ni une reprise, ni un remix. Ces versions ne sont traitées que si le client les a demandées explicitement dans sa saisie (par exemple en ajoutant « live » ou « remix » au titre). Si le critère n'est pas rempli, la demande passe en statut « à vérifier » dans l'administration.
 
 - Doublons de bibliothèque : un titre est reconnu par artiste et titre normalisés. S'il existe déjà, la version en bibliothèque est proposée et aucune seconde copie n'est importée. Seul l'administrateur peut remplacer une version ratée.
+- Doublons de demandes : une demande portant sur un artiste et un titre déjà présents comme demande en cours est fusionnée automatiquement et ne crée pas de doublon.
 
-## 6. Pipeline d'import d'une chanson
+## 6. Demandes et pipeline d'import
+
+### 6.1. Principe retenu
+
+Le pipeline d'import (yt-dlp, Demucs, LRCLIB) demande environ 2,2 Go de mémoire au pic sur une chanson de 3 minutes. Le serveur de production ne garantit pas cette marge en soirée. **Mode de fonctionnement retenu** :
+
+- Toutes les demandes de chansons (animateur ou client) sont enregistrées sur le serveur dans une file de demandes persistante.
+- Le traitement effectif (téléchargement, normalisation, séparation voix et instrumental, paroles) s'exécute sur le PC utilisé pour ouvrir /admin, dont la puissance et la mémoire sont largement supérieures à celles du serveur.
+- Une fois le traitement terminé, les fichiers produits (voix, instrumental, paroles synchronisées, métadonnées) sont renvoyés au serveur, qui les ajoute à la bibliothèque.
+- Le serveur garde la capacité d'exécuter le pipeline, mais c'est une option explicite, désactivée par défaut, à réserver aux tests ou à une amélioration future du serveur.
+
+### 6.2. Étapes du pipeline
 
 1. Recherche et téléchargement via yt-dlp.
 2. Normalisation systématique du volume à moins 12 LUFS.
-3. Séparation de la voix et de l'instrumental (outil de type Demucs). La précision n'a pas besoin d'être parfaite. Les chœurs sont ignorés.
-4. Récupération des paroles sur une source externe (Paroles.net ou équivalent).
-5. Synchronisation des paroles sur la musique pour un rendu karaoké fluide.
+3. Séparation de la voix et de l'instrumental (Demucs, modèle mdx_extra_q). La précision n'a pas besoin d'être parfaite. Les chœurs sont ignorés.
+4. Récupération des paroles synchronisées sur LRCLIB.
+5. Synchronisation éventuelle, si des paroles brutes sont disponibles (hors périmètre initial, ajouté plus tard).
 
-L'import fonctionne en tâche de fond. Il peut être lancé en direct pendant la soirée, ou préparé en lots (batchs) depuis l'administration, hors soirée. Aucune notification en temps réel n'est envoyée au chanteur ni à l'animateur : la chanson apparaît dans la file quand elle est prête.
+Si les paroles synchronisées sont absentes, la chanson passe en statut « paroles manquantes » dans l'administration : audio OK, mais pas de karaoké tant que l'administrateur n'a pas corrigé. L'objectif reste 90 % de réussite automatique.
 
-Si les paroles sont absentes ou la synchronisation ratée, la chanson n'est jamais diffusée telle quelle. Elle apparaît dans la section Import de l'administration, classée par statut (à vérifier, audio OK mais paroles manquantes, synchronisation à corriger). L'administrateur peut éditer les paroles à la main ou chercher d'autres sources (API iTunes, site de l'artiste). Objectif du pipeline automatique : plus de 90 % de réussite.
+### 6.3. Flux de traitement local assisté
 
-Un canal d'alerte configurable (mail ou Telegram) prévient l'administrateur qu'il y a des imports à valider ou des erreurs à traiter.
+1. Une demande arrive dans la file, portée par un animateur (depuis /remote) ou un client (depuis l'interface autonome).
+2. L'administrateur ouvre /admin depuis un PC plus puissant que le serveur (son portable, un poste de bureau). La page « Demandes » liste les demandes en attente.
+3. Un agent de traitement local, `tools/local_worker.py`, s'exécute sur ce même PC. L'administrateur le lance depuis un terminal, avec le mot de passe admin fourni par variable d'environnement. L'agent se connecte au serveur, se signale comme actif, et prend les demandes en attente une par une.
+4. Le serveur suit l'état : nombre d'agents locaux connectés, demande en cours chez chaque agent, temps écoulé par étape.
+5. Quand un agent termine une demande, il envoie le bundle (voix.opus, instrumental.opus, paroles éventuelles, métadonnées) au serveur, qui crée l'entrée en bibliothèque et marque la demande comme traitée.
+6. Si l'agent se déconnecte pendant le traitement d'une demande, le serveur remet la demande en attente au bout d'un délai fixé (par exemple cinq minutes sans signe de vie de l'agent).
 
-- Sources de paroles : d'abord des paroles déjà synchronisées (base ouverte de type LRCLIB), puis des paroles brutes (Paroles.net, iTunes), alignées automatiquement sur la piste voix isolée. Faisabilité de chaque source à vérifier à la conception.
-- Délai de traitement : aucune limite de durée. Le traitement s'exécute au mieux des capacités de la machine, en tâche de fond à priorité basse, sans délai annoncé au client.
+La page « Demandes » fournit à l'administrateur, pour chaque demande, le statut, l'avancement (étape en cours, temps écoulé), le canal (animateur ou client), et la possibilité de la retirer, la relancer ou la bloquer. Elle fournit aussi un bouton « Copier la commande » qui prépare la commande shell exacte à coller dans le terminal du PC pour démarrer `local_worker.py`.
 
-* Lieu de traitement : un paramètre de l'administration choisit où s'exécute le pipeline d'import. Par défaut, le traitement a lieu sur le serveur de production. Si les essais montrent que le processeur i5 ne tient pas, on désactive ce traitement serveur. L'import se fait alors en local, depuis l'interface d'administration ouverte sur un PC plus puissant : le pipeline complet y est exécuté, puis les fichiers finis (pistes voix et instrumental, paroles synchronisées, métadonnées) sont envoyés vers le serveur, qui les ajoute à la bibliothèque. Ce mécanisme d'envoi doit être conçu dès le jalon 1.
+### 6.4. Délais et notifications
+
+- Délai de traitement : aucun engagement. Le traitement s'enchaîne au mieux des agents locaux connectés. En l'absence d'agent, la file s'allonge sans erreur.
+- Aucune notification en temps réel n'est envoyée au chanteur ni à l'animateur : la chanson apparaît dans la bibliothèque et dans la file de la soirée quand elle est prête.
+- Un canal d'alerte configurable (mail ou Telegram) prévient l'administrateur quand une demande échoue, quand des demandes sont en vérification, ou quand aucune demande ne progresse (aucun agent connecté).
 
 ## 7. Affichage à l'écran
 
@@ -104,28 +123,30 @@ Un canal d'alerte configurable (mail ou Telegram) prévient l'administrateur qu'
 
 ## 9. Administration
 
-Sections distinctes, jamais tout sur une seule page (organisation proposée à affiner : soirée en cours, bibliothèque, import et traitements, demandes en vérification, annonces et bandeau, réglages généraux). Contenu validé :
+Sections distinctes, jamais tout sur une seule page (organisation proposée à affiner : soirée en cours, bibliothèque, demandes, agents de traitement local, demandes en vérification, annonces et bandeau, réglages généraux). Contenu validé :
 
 - Réglage de l'algorithme de file, de la limite par chanteur, du mode (animateur ou autonome), du temps d'attente entre chansons.
-- Gestion de la bibliothèque : suppression, correction des métadonnées.
+- Gestion de la bibliothèque : suppression, correction des métadonnées, remplacement d'une version ratée.
 - Édition manuelle des paroles et de leur synchronisation.
-- File des demandes en vérification : validation ou rejet.
-- Préparation de lots d'imports hors soirée.
+- File des demandes : liste globale avec statut (en attente, en cours, à vérifier, erreur, traitée), filtrage par canal (animateur, client, test), actions (relancer, retirer, bloquer).
+- Agents de traitement local : liste des agents connectés, dernier signe de vie, demande en cours, pic mémoire déclaré. Bouton « Copier la commande » qui fournit la ligne à coller dans un terminal pour démarrer un agent.
+- Préparation de lots de demandes hors soirée.
 - Gestion des annonces du bandeau.
 - Configuration du canal d'alerte (mail ou Telegram).
 
-* Paramètre « lieu de traitement » : traitement sur le serveur ou import local depuis un PC plus puissant (voir la section 6).
+* Paramètre « traitement sur le serveur » : désactivé par défaut. S'il est activé, le worker du serveur prend aussi des demandes dans la file, en concurrence avec les agents locaux. Même limite d'une demande à la fois, priorité basse (voir section 12).
 
 ## 10. Accès et sécurité
 
-- Route /admin et route /remote, chacune avec un identifiant et un mot de passe fixes définis dans le fichier d'environnement (.env).
+- Route /admin et route /remote, chacune protégée par un mot de passe fixe défini dans le fichier d'environnement (.env). Décision du jalon 0 : mot de passe seul, pas d'identifiant distinct.
 - Une seule session de karaoké active à la fois. Pas de multi-comptes ni de droits fins.
 - Code de soirée intégré au QR code pour le mode autonome.
+- Les agents de traitement local se connectent avec le mot de passe admin. Ils tournent sur le réseau local ou via Internet : la liaison passe par HTTPS en production.
 
 ## 11. Données et persistance
 
 - Aucune conservation entre soirées : chanteurs, compteurs et file repartent de zéro à chaque nouvelle soirée.
-- Persistent : la bibliothèque, les réglages, les annonces et les demandes en vérification.
+- Persistent : la bibliothèque, les réglages, les annonces, la file de demandes et leurs statuts (y compris les demandes à vérifier).
 
 * Cycle de vie d'une soirée : l'animateur ouvre la soirée depuis la télécommande, ce qui génère le code de session et, en mode autonome, le QR code. Clôture manuelle par bouton, ou clôture automatique au bout de 12 heures maximum (le karaoké ne démarre jamais après 20 h et l'établissement ferme à 2 h). Des options de clôture sont réglables dans l'administration, à préciser.
 
@@ -134,14 +155,15 @@ Sections distinctes, jamais tout sur une seule page (organisation proposée à a
 - Application web dockerisée sur le serveur de production, sans aucun outil installé en local, accessible par exemple sur karaoke.ltn.re.
 - Même circuit que LTN Out : affichage en plein écran sur le PC du kiosque, multiplexeur HDMI vers sept ou huit écrans, son commun.
 - Télécommande de l'animateur sur le Wi-Fi local, donc des liens solides. Aucune connexion WebSocket pour les clients autres que la télécommande.
-- Ressources du serveur : processeur i5 de 6e génération, 8 Go de RAM, environ 20 % de CPU utilisés en soirée et environ 5 Go libres. Les traitements lourds (séparation voix et instrumental en particulier) doivent être plafonnés, mis en file un par un, avec une priorité basse. Absence de carte graphique : temps de traitement plus longs, voir le paramètre « lieu de traitement » en section 6.
+- Ressources du serveur : processeur i5 de 6e génération, 8 Go de RAM, environ 20 % de CPU utilisés en soirée et environ 5 Go libres. Les traitements lourds (séparation voix et instrumental en particulier) ne tournent pas sur ce serveur dans le fonctionnement nominal (voir section 6). Le conteneur worker reste présent dans l'image mais n'est démarré que si l'administration active explicitement l'option « traitement sur le serveur ».
 
 * Plantage ou redémarrage du serveur en soirée : l'état de la soirée (file, chanteurs, titres déjà chantés) est enregistré à chaque changement. Au redémarrage, tout est restauré et la chanson interrompue repasse en tête de file.
 * Micro-coupure réseau entre le PC du kiosque et le serveur : le navigateur précharge la chanson en cours en entier, puis la suivante, pour qu'une coupure ne l'interrompe pas. L'écran se reconnecte ensuite automatiquement.
 * Télécommande déconnectée : reconnexion automatique avec affichage de l'état courant. Les actions faites pendant la coupure ne sont pas rejouées. Un bandeau « Connexion perdue » s'affiche sur la télécommande.
+* Agent de traitement local déconnecté : la demande en cours reprend après un délai de cinq minutes sans signe de vie. L'administrateur voit immédiatement l'agent passer hors ligne dans la page des agents.
 
 - Technologie (choix laissé à Claude, sans préférence d'Arnaud) : backend Python avec FastAPI et WebSockets, base SQLite en mode WAL, front web en TypeScript (React avec Vite). Choix guidé par la fiabilité du développement et par l'écosystème Python des outils d'import (yt-dlp, séparation de voix, alignement des paroles).
-- Architecture : un conteneur web (API, WebSockets, écran, télécommande, interface client, administration) et un conteneur worker dédié aux imports, qui exécute un seul traitement à la fois, à priorité basse, avec plafonds de CPU et de mémoire définis dans Docker.
+- Architecture : un conteneur web (API, WebSockets, écran, télécommande, interface client, administration), un conteneur worker dédié au pipeline d'import (désactivé par défaut, prêt à servir si l'option serveur est activée), et un agent de traitement local `tools/local_worker.py` à installer sur les PC d'administration.
 - Audio : deux pistes par titre (voix et instrumental) dans un format compressé. Le navigateur du kiosque applique en temps réel le volume de la voix, la tonalité et la vitesse. Rien n'est recalculé côté serveur.
 - Volumétrie : jusqu'à 40 à 50 Go disponibles pour l'application (bibliothèque, base, fichiers temporaires), sans contrainte de volume au-delà.
 - Intégration au serveur de prod : même organisation que les autres applications (Docker Compose, reverse proxy habituel, karaoke.ltn.re). La bibliothèque et la base doivent être couvertes automatiquement par les scripts de sauvegarde existants, et la restauration doit fonctionner selon la même procédure que celle testée récemment sur les autres applications.
@@ -153,17 +175,19 @@ Sections distinctes, jamais tout sur une seule page (organisation proposée à a
 - Prise en compte de la durée des chansons dans l'équité.
 - Statistiques et historique entre soirées.
 - Modération des noms.
+- Alignement automatique de paroles brutes (ajouté plus tard si LRCLIB ne couvre pas assez).
 
 ## 14. Jalons de développement
 
 Le développement se fait en jalons ordonnés, un par session de Claude Code. Chaque jalon se termine par des tests automatiques et une démonstration avant de passer au suivant. L'application n'est utilisée en soirée qu'une fois tous les jalons terminés.
 
-1. Jalon 0, socle : dépôt, Docker Compose, backend FastAPI, base SQLite, front React, authentification de /admin et /remote, déploiement sur karaoke.ltn.re en suivant l'organisation des autres applications du serveur.
-2. Jalon 1, pipeline d'import, à tester en premier et seul : yt-dlp, normalisation à moins 12 LUFS, séparation voix et instrumental, paroles, synchronisation, conteneur worker avec plafonds de ressources, mesure des temps de traitement sur l'i5, paramètre du lieu de traitement et envoi depuis un PC local si nécessaire.
-3. Jalon 2, bibliothèque, recherche et lecture : recherche unique, écran plein écran, paroles sur trois lignes avec contour, fond animé, réglages audio en temps réel (voix, tonalité, vitesse), préchargement des pistes.
-4. Jalon 3, soirée, file et télécommande : ouverture et clôture, chanteurs, algorithme de file, mode animateur, boutons de la télécommande, signalement, écran d'attente, bandeau d'annonces, heure de fin.
-5. Jalon 4, mode autonome : QR code avec code de session, cookie d'appareil, limite par chanteur, refus des doublons, demandes en vérification, message « prochainement disponible ».
-6. Jalon 5, administration et finitions : sections de l'administration, imports à vérifier, édition des paroles, gestion des annonces, alertes par mail ou Telegram, imports par lots, options de clôture, sauvegarde et restauration testées, soirée test à blanc.
+1. Jalon 0, socle : dépôt, Docker Compose, backend FastAPI, base SQLite, front React, authentification de /admin et /remote, déploiement sur karaoke.ltn.re en suivant l'organisation des autres applications du serveur. **Fait.**
+2. Jalon 1, pipeline d'import : yt-dlp, normalisation à moins 12 LUFS, séparation voix et instrumental (Demucs mdx_extra_q), paroles synchronisées (LRCLIB), conteneur worker avec plafonds de ressources, section Import de l'administration, CLI `tools/local_import.py` qui envoie un bundle au serveur. **Code livré sur la branche jalon-1-pipeline. La démonstration de bout en bout sur le serveur de prod reste à faire ; elle ne conditionne pas la suite.**
+3. Jalon 2, demandes et worker local : file de demandes persistante, prise en charge par un agent `tools/local_worker.py` qui tourne sur le PC d'administration, sections « Demandes » et « Agents » dans /admin, désactivation par défaut du traitement sur le serveur. Ce jalon rend l'application capable d'alimenter sa bibliothèque dans les conditions réelles du serveur de prod.
+4. Jalon 3, bibliothèque, recherche et lecture : recherche unique, écran plein écran, paroles sur trois lignes avec contour, fond animé, réglages audio en temps réel (voix, tonalité, vitesse), préchargement des pistes.
+5. Jalon 4, soirée, file et télécommande : ouverture et clôture, chanteurs, algorithme de file, mode animateur, boutons de la télécommande, signalement, écran d'attente, bandeau d'annonces, heure de fin.
+6. Jalon 5, mode autonome : QR code avec code de session, cookie d'appareil, limite par chanteur, refus des doublons, lien direct avec la file de demandes du jalon 2, message « prochainement disponible ».
+7. Jalon 6, administration et finitions : sections de l'administration, demandes à vérifier, édition des paroles, gestion des annonces, alertes par mail ou Telegram, lots de demandes, options de clôture, sauvegarde et restauration testées, soirée test à blanc.
 
 ## 15. Recommandations pour le développement avec Claude Code
 
