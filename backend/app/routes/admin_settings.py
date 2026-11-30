@@ -15,7 +15,7 @@ router = APIRouter(
 )
 
 ProcessingLocation = Literal["server", "local"]
-DEFAULT_PROCESSING_LOCATION: ProcessingLocation = "server"
+DEFAULT_PROCESSING_LOCATION: ProcessingLocation = "local"
 
 
 class SettingsRead(BaseModel):

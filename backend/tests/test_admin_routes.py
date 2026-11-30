@@ -148,21 +148,21 @@ class TestSettings:
     def test_default_value(self, admin):
         response = admin.get("/api/admin/settings")
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "server"}
+        assert response.json() == {"processing_location": "local"}
 
     def test_write_then_read(self, admin):
         response = admin.put(
-            "/api/admin/settings", json={"processing_location": "local"}
+            "/api/admin/settings", json={"processing_location": "server"}
         )
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "local"}
-        assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "local"
-        }
-
-        admin.put("/api/admin/settings", json={"processing_location": "server"})
+        assert response.json() == {"processing_location": "server"}
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "server"
+        }
+
+        admin.put("/api/admin/settings", json={"processing_location": "local"})
+        assert admin.get("/api/admin/settings").json() == {
+            "processing_location": "local"
         }
 
     def test_value_out_of_domain(self, admin):
@@ -171,10 +171,10 @@ class TestSettings:
         )
         assert response.status_code == 422
         assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "server"
+            "processing_location": "local"
         }
 
     def test_empty_update_changes_nothing(self, admin):
-        admin.put("/api/admin/settings", json={"processing_location": "local"})
+        admin.put("/api/admin/settings", json={"processing_location": "server"})
         response = admin.put("/api/admin/settings", json={})
-        assert response.json() == {"processing_location": "local"}
+        assert response.json() == {"processing_location": "server"}

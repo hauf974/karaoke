@@ -35,7 +35,7 @@ def event(name: str, **fields: object) -> str:
 
 def read_processing_location(session: Session) -> str:
     row = session.get(KeyValue, "processing_location")
-    return row.value if row is not None else "server"
+    return row.value if row is not None else "local"
 
 
 def claim_next_job(session: Session) -> int | None:
@@ -64,6 +64,7 @@ def reset_interrupted_jobs(session_factory: SessionFactory) -> int:
         statement = (
             update(ImportJob)
             .where(ImportJob.status == ImportStatus.RUNNING)
+            .where(ImportJob.assigned_agent_id.is_(None))
             .values(status=ImportStatus.PENDING, updated_at=utcnow())
         )
         count = session.execute(statement).rowcount
