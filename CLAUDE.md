@@ -81,4 +81,4 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 ## Jalon en cours
 
-- Jalon 0 (socle) : non démarré.
+- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Docker Compose, backend FastAPI, SQLite en mode WAL, front React, authentification de `/admin` et `/remote` par cookie de session signé, hashs bcrypt dans `app.env`. Tests pytest (12) au vert. Fusion dans `main` en attente de validation d'Arnaud.
