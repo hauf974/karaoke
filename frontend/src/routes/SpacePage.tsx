@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, Me, Space, api } from "../api";
+import { ImportSection } from "./ImportSection";
 
 interface Props {
   space: Space;
@@ -104,10 +105,14 @@ function Connected({
   };
 
   return (
-    <div className="card">
+    <div className={space === "admin" ? "card wide" : "card"}>
       <h1>{title}</h1>
       <p>Session {space} ouverte.</p>
-      <p>Jalon 0 : espace protégé. Les fonctionnalités viennent dans les jalons suivants.</p>
+      {space === "admin" ? (
+        <ImportSection />
+      ) : (
+        <p>Les fonctionnalités de la télécommande viennent dans les jalons suivants.</p>
+      )}
       <button type="button" onClick={logout} disabled={busy}>
         {busy ? "Déconnexion…" : "Se déconnecter"}
       </button>
