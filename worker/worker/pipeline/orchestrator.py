@@ -8,6 +8,7 @@ from app.models import TrackStatus
 
 from .download import DownloadResult, download_audio
 from .library import slugify
+from .lyrics import fetch_lyrics
 from .normalize import normalize
 from .separate import separate
 from .types import PipelineInput, PipelineResult
@@ -77,15 +78,17 @@ def run(
         shutil.move(stems.instrumental_path, destination / "instrumental.opus")
         relative = destination.relative_to(library_dir)
 
-        # Les paroles sont câblées au bloc F : en attendant, la piste reste sans paroles.
+        with timed(job_id, "lyrics"):
+            lyrics = fetch_lyrics(artist, title, downloaded.duration_seconds, destination)
+
         return PipelineResult(
             artist=artist,
             title=title,
             duration_seconds=float(downloaded.duration_seconds or 0),
             vocal_path=str(relative / "vocal.opus"),
             instrumental_path=str(relative / "instrumental.opus"),
-            lyrics_path=None,
-            status=TrackStatus.LYRICS_MISSING,
+            lyrics_path=str(relative / lyrics.path.name) if lyrics.path else None,
+            status=TrackStatus.READY if lyrics.synced else TrackStatus.LYRICS_MISSING,
         )
     finally:
         shutil.rmtree(workdir, ignore_errors=True)

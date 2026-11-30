@@ -4,6 +4,7 @@ from app.models import TrackStatus
 from tests.conftest import make_tone, measure_lufs
 from worker.pipeline import orchestrator
 from worker.pipeline.download import DownloadError, DownloadResult
+from worker.pipeline.lyrics import LyricsResult
 from worker.pipeline.separate import SeparationResult
 from worker.pipeline.types import PipelineInput
 
@@ -27,8 +28,15 @@ def stubbed_steps(tmp_path, monkeypatch):
         instrumental.write_bytes(b"musique")
         return SeparationResult(vocal, instrumental, 0.1)
 
+    def fake_fetch_lyrics(artist, title, duration, destination):
+        seen["lyrics_query"] = (artist, title, duration)
+        path = destination / "lyrics.lrc"
+        path.write_text("[00:01.00] Ligne", encoding="utf-8")
+        return LyricsResult(path, synced=True)
+
     monkeypatch.setattr(orchestrator, "download_audio", fake_download)
     monkeypatch.setattr(orchestrator, "separate", fake_separate)
+    monkeypatch.setattr(orchestrator, "fetch_lyrics", fake_fetch_lyrics)
     return seen
 
 
@@ -47,7 +55,9 @@ def test_run_stores_stems_in_the_library(tmp_path, stubbed_steps):
     assert result.vocal_path == "artiste/titre/vocal.opus"
     assert result.instrumental_path == "artiste/titre/instrumental.opus"
     assert result.duration_seconds == 5.0
-    assert result.status is TrackStatus.LYRICS_MISSING
+    assert result.status is TrackStatus.READY
+    assert result.lyrics_path == "artiste/titre/lyrics.lrc"
+    assert (tmp_path / "library" / result.lyrics_path).exists()
     assert (tmp_path / "library" / result.vocal_path).read_bytes() == b"voix"
     assert (tmp_path / "library" / result.instrumental_path).read_bytes() == b"musique"
 
@@ -99,3 +109,29 @@ def test_existing_library_entry_is_not_overwritten(tmp_path, stubbed_steps):
 def test_metadata_fallbacks(downloaded, expected):
     pipeline_input = PipelineInput(1, "https://exemple.org/v", None, None)
     assert orchestrator.resolve_metadata(pipeline_input, downloaded) == expected
+
+
+def test_lyrics_are_searched_with_resolved_metadata(tmp_path, stubbed_steps):
+    run_job(tmp_path)
+    assert stubbed_steps["lyrics_query"] == ("Artiste", "Titre", 5.0)
+
+
+def test_plain_lyrics_only_leave_the_track_without_synced_lyrics(tmp_path, stubbed_steps, monkeypatch):
+    def plain_only(artist, title, duration, destination):
+        path = destination / "lyrics.txt"
+        path.write_text("texte brut", encoding="utf-8")
+        return LyricsResult(path, synced=False)
+
+    monkeypatch.setattr(orchestrator, "fetch_lyrics", plain_only)
+    result = run_job(tmp_path)
+    assert result.status is TrackStatus.LYRICS_MISSING
+    assert result.lyrics_path == "artiste/titre/lyrics.txt"
+
+
+def test_no_lyrics_is_not_an_error(tmp_path, stubbed_steps, monkeypatch):
+    monkeypatch.setattr(
+        orchestrator, "fetch_lyrics", lambda *args: LyricsResult(None, synced=False)
+    )
+    result = run_job(tmp_path)
+    assert result.status is TrackStatus.LYRICS_MISSING
+    assert result.lyrics_path is None
