@@ -81,22 +81,16 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 ## Jalon en cours
 
-- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Fusion dans `main` en attente de validation d'Arnaud.
-- Jalon 1 (pipeline d'import) : code terminé sur la branche `jalon-1-pipeline`, créée depuis `jalon-0-socle`. Blocs A à H livrés, un commit par bloc. Tests au vert : 83 (web), 55 (worker), plus les tests des outils.
-- **Reste à faire pour clore le jalon 1** : la démonstration réelle et le rapport de mesure. Le serveur de dev (3,8 Go de RAM) swappe pendant la séparation Demucs (pic mesuré à environ 2,2 Go dans le conteneur) et n'a pas pu terminer un import complet. Lancer `tools/measure_import.py` sur la machine cible (serveur de production ou PC plus puissant), puis consigner les temps ici. Le téléchargement (7 s) et la normalisation (13 s) d'une chanson de 137 s ont été mesurés sur le serveur de dev.
-- Pour valider les imports sur le serveur de dev, libérer de la mémoire d'abord. Aucun import réel ne doit tourner en parallèle d'autres services lourds.
+- Jalon 0 (socle) : fusionné dans `main`.
+- Jalon 1 (pipeline d'import) : code livré sur la branche `jalon-1-pipeline`, non fusionné. Tests au vert (83 web, 55 worker). La démo de bout en bout n'a pas été validée sur le serveur de dev (3,8 Go de RAM : Demucs y swappe). Démo réelle à refaire sur le serveur de prod ou dans une VM pour trouver le seuil de RAM à partir duquel l'import automatique devient crédible.
+- Jalon 2 (demandes et worker local assisté) : préparé sur la branche `jalon-2-demandes`, pour un modèle plus léger. Détails et blocs à livrer dans `TODO.md` de cette branche.
 
-### Décisions prises pendant le jalon 1
+### Décision structurante prise le 1er décembre 2026
 
-- Séparation : Demucs 4.1 charge `mdx_extra_q` depuis Hugging Face (cache `/opt/hf` dans l'image, mode hors ligne à l'exécution). Le modèle quantisé exige `diffq`.
-- Prise d'une tâche par le worker : un seul `UPDATE ... RETURNING` atomique, au lieu de `BEGIN IMMEDIATE`. Au démarrage, les jobs `running` repassent en `pending`.
-- Un import dont les paroles sont absentes ou non synchronisées donne un job et une piste en statut `lyrics_missing` (pas une erreur).
-- Dates : stockées en UTC et toujours restituées avec fuseau (type `UTCDateTime`).
-- Envoi de bundle : `ffprobe` est installé dans l'image web pour valider codec et durée. Un titre déjà présent est refusé (409), le remplacement revient à l'administrateur (jalon 5).
-- Mesure : `tools/measure_import.py` échantillonne la mémoire avec `docker stats` (pas de lecture de `/proc`).
-- Un 403 YouTube transitoire a été vu une fois, sans nouvelle tentative automatique.
-- Les paroles brutes (`lyrics.txt`) ne sont pas envoyées par `tools/local_import.py`.
+Hypothèse de pire cas retenue pour la suite : **l'import automatique ne fonctionnera pas sur le serveur de prod**. Les demandes de chansons sont stockées sur le serveur et traitées par un agent local `tools/local_worker.py` qui tourne sur le PC utilisé pour ouvrir /admin. Le conteneur worker du serveur reste présent mais désactivé par défaut. Voir la section 6 du cahier des charges.
 
-### Décisions prises pendant le jalon 0 qui s'écartent du cahier des charges
+### Décisions prises pendant le jalon 0
+
+qui s'écartent du cahier des charges
 
 - Section 10 du cahier des charges : identifiant + mot de passe pour `/admin` et `/remote`. Décidé à l'implémentation de simplifier en **mot de passe seul**, pour que la télécommande d'animateur et l'administration se connectent en une étape. Les variables `ADMIN_USER` et `REMOTE_USER` ont disparu, seules `ADMIN_PASSWORD_HASH` et `REMOTE_PASSWORD_HASH` subsistent.
