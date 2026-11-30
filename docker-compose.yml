@@ -31,6 +31,7 @@ services:
       context: .
       dockerfile: worker/Dockerfile
     image: karaoke-worker
+    cpu_shares: 256
     env_file:
       - path: app.env
         required: true
@@ -42,7 +43,7 @@ services:
       resources:
         limits:
           cpus: "1.0"
-          memory: 2g
+          memory: 3g
     restart: unless-stopped
 
 volumes:
