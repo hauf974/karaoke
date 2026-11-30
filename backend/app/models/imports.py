@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, UTCDateTime, string_enum, utcnow
@@ -13,6 +13,13 @@ class ImportStatus(StrEnum):
     DONE = "done"
     ERROR = "error"
     LYRICS_MISSING = "lyrics_missing"
+
+
+class ImportChannel(StrEnum):
+    ADMIN = "admin"
+    ANIMATOR = "animator"
+    CLIENT = "client"
+    BATCH = "batch"
 
 
 class ImportJob(Base):
@@ -34,4 +41,21 @@ class ImportJob(Base):
     )
     track_id: Mapped[int | None] = mapped_column(
         ForeignKey("tracks.id"), default=None
+    )
+    channel: Mapped[ImportChannel] = mapped_column(
+        string_enum(ImportChannel),
+        default=ImportChannel.ADMIN,
+        server_default=ImportChannel.ADMIN.value,
+        index=True,
+    )
+    # UUID de l'agent local en charge de la demande. Pas de clé étrangère :
+    # l'agent peut disparaître sans casser la demande.
+    assigned_agent_id: Mapped[str | None] = mapped_column(
+        String(64), default=None, index=True
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), default=None, index=True
+    )
+    attempts: Mapped[int] = mapped_column(
+        default=0, server_default=text("0")
     )

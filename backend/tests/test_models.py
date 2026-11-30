@@ -1,14 +1,22 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.db import create_db_engine, create_session_factory, initialise_schema
+from app.db import (
+    apply_schema_migrations,
+    create_db_engine,
+    create_session_factory,
+    initialise_schema,
+)
 from app.models import (
+    ImportChannel,
     ImportJob,
     ImportStatus,
     KeyValue,
+    LocalAgent,
     Track,
     TrackSource,
     TrackStatus,
@@ -131,3 +139,104 @@ def test_datetimes_come_back_as_utc(session):
     job = session.scalars(select(ImportJob)).one()
     assert job.created_at.utcoffset().total_seconds() == 0
     assert job.updated_at.utcoffset().total_seconds() == 0
+
+
+def test_import_job_defaults_to_admin_channel_without_agent(session):
+    session.add(ImportJob(artist="A", title="T"))
+    session.commit()
+
+    job = session.scalars(select(ImportJob)).one()
+    assert job.channel is ImportChannel.ADMIN
+    assert job.assigned_agent_id is None
+    assert job.locked_until is None
+    assert job.attempts == 0
+    raw = session.execute(text("SELECT channel FROM import_jobs")).scalar_one()
+    assert raw == "admin"
+
+
+def test_import_job_keeps_an_explicit_channel_and_lock(session):
+    until = datetime(2026, 12, 1, 20, 0, tzinfo=UTC)
+    session.add(
+        ImportJob(
+            artist="A",
+            title="T",
+            channel=ImportChannel.CLIENT,
+            assigned_agent_id="agent-1",
+            locked_until=until,
+            attempts=2,
+        )
+    )
+    session.commit()
+    session.expire_all()
+
+    job = session.scalars(select(ImportJob)).one()
+    assert job.channel is ImportChannel.CLIENT
+    assert job.assigned_agent_id == "agent-1"
+    assert job.locked_until == until
+    assert job.attempts == 2
+
+
+def test_local_agent_roundtrip(session):
+    session.add(LocalAgent(id="3f2b9c1e-0000-4000-8000-000000000001", name="portable-ab12"))
+    session.commit()
+    session.expire_all()
+
+    agent = session.get(LocalAgent, "3f2b9c1e-0000-4000-8000-000000000001")
+    assert agent.name == "portable-ab12"
+    assert agent.first_seen.utcoffset().total_seconds() == 0
+    assert agent.last_seen.utcoffset().total_seconds() == 0
+    assert "local_agents" in inspect(session.get_bind()).get_table_names()
+
+
+JOBS_BEFORE_JALON_2 = """
+CREATE TABLE import_jobs (
+    id INTEGER NOT NULL PRIMARY KEY,
+    youtube_url VARCHAR(512),
+    artist VARCHAR(255),
+    title VARCHAR(255),
+    status VARCHAR(32) NOT NULL,
+    error_message TEXT,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    track_id INTEGER
+)
+"""
+
+
+def test_migrations_upgrade_a_jalon_1_database(tmp_path: Path):
+    engine = create_db_engine(tmp_path / "karaoke.sqlite")
+    with engine.begin() as connection:
+        connection.execute(text(JOBS_BEFORE_JALON_2))
+        connection.execute(
+            text(
+                "INSERT INTO import_jobs (artist, title, status, created_at, updated_at) "
+                "VALUES ('A', 'T', 'done', '2026-11-30 20:00:00', '2026-11-30 20:00:00')"
+            )
+        )
+    initialise_schema(engine)
+    apply_schema_migrations(engine)
+
+    inspector = inspect(engine)
+    model_columns = {column.name for column in ImportJob.__table__.columns}
+    assert {c["name"] for c in inspector.get_columns("import_jobs")} == model_columns
+    indexed = {tuple(index["column_names"]) for index in inspector.get_indexes("import_jobs")}
+    assert {("channel",), ("assigned_agent_id",), ("locked_until",)} <= indexed
+    with create_session_factory(engine)() as db_session:
+        job = db_session.scalars(select(ImportJob)).one()
+        assert (job.channel, job.attempts, job.assigned_agent_id) == (
+            ImportChannel.ADMIN,
+            0,
+            None,
+        )
+    engine.dispose()
+
+
+def test_migrations_are_idempotent(tmp_path: Path):
+    engine = create_db_engine(tmp_path / "karaoke.sqlite")
+    initialise_schema(engine)
+    before = [(c["name"], str(c["type"])) for c in inspect(engine).get_columns("import_jobs")]
+    apply_schema_migrations(engine)
+    apply_schema_migrations(engine)
+    after = [(c["name"], str(c["type"])) for c in inspect(engine).get_columns("import_jobs")]
+    assert after == before
+    engine.dispose()

@@ -7,7 +7,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import Settings, get_settings
-from .db import create_db_engine, create_session_factory, initialise_schema
+from .db import (
+    apply_schema_migrations,
+    create_db_engine,
+    create_session_factory,
+    initialise_schema,
+)
 from .routes import (
     admin,
     admin_imports,
@@ -25,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         engine = create_db_engine(settings.database_path)
         initialise_schema(engine)
+        apply_schema_migrations(engine)
         session_factory = create_session_factory(engine)
         for target in (app, api):
             target.state.engine = engine
