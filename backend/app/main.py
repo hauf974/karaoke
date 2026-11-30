@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import Settings, get_settings
-from .db import initialise_schema, open_database
+from .db import create_db_engine, create_session_factory, initialise_schema
 from .routes import admin, health, remote
 
 
@@ -16,13 +16,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        connection = open_database(settings.database_path)
-        initialise_schema(connection)
-        app.state.database = connection
+        engine = create_db_engine(settings.database_path)
+        initialise_schema(engine)
+        app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
         try:
             yield
         finally:
-            connection.close()
+            engine.dispose()
 
     app = FastAPI(title="Karaoké LTN", lifespan=lifespan)
     app.add_middleware(
