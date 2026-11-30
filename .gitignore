@@ -1,0 +1,50 @@
+# Secrets
+.env
+*.env
+*.pem
+*.key
+
+# Bibliothèque audio et données
+library/
+data/
+media/
+*.opus
+*.ogg
+*.mp3
+*.wav
+*.m4a
+*.webm
+
+# Base SQLite et fichiers WAL
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Builds et logs
+dist/
+build/
+.vite/
+coverage/
+logs/
+*.log
+
+# Éditeurs et système
+.idea/
+.vscode/
+.DS_Store

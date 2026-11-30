@@ -1,0 +1,84 @@
+# Projet : application de karaoké LTN (karaoke.ltn.re)
+
+Application web de karaoké pour le bar LTN. Elle remplace un fournisseur externe peu fiable par une bibliothèque locale, construite au fil des soirées à partir de vidéos YouTube. Le cahier des charges complet est dans `CAHIER_DES_CHARGES.md`, à la racine du dépôt. Ce fichier-ci donne les règles de travail.
+
+## Règles impératives
+
+1. **Avant tout travail, vérifier l'accès au dépôt GitHub** (voir la section suivante). Si la vérification échoue, s'arrêter et prévenir Arnaud.
+2. **Aucun secret dans le dépôt**, ni dans l'historique git, ni dans ce fichier (voir la section Secrets).
+3. **Lire `CAHIER_DES_CHARGES.md` au début de chaque session.** Ne jamais s'écarter de ses décisions sans le demander à Arnaud.
+4. **Diagnostic d'abord, changements chirurgicaux.** Pas de réécriture large quand une modification ciblée suffit.
+5. **Ne jamais toucher au serveur de production ni aux autres applications** sans demande explicite d'Arnaud. Le développement se fait sur le serveur de dev.
+
+## Dépôt GitHub
+
+- URL : https://github.com/hauf974/karaoke
+- Propriétaire : hauf974
+- Le dépôt est la seule source de vérité du code. Aucun autre dépôt ne doit être créé.
+
+## Vérification de l'accès au dépôt (obligatoire, à chaque début de session)
+
+Exécuter ces vérifications dans l'ordre, avant de lire ou d'écrire du code :
+
+```bash
+git rev-parse --is-inside-work-tree      # on est bien dans un clone
+git remote -v                            # origin doit pointer vers hauf974/karaoke
+git ls-remote --heads origin             # accès en lecture
+git fetch origin                         # récupération des dernières modifications
+gh repo view hauf974/karaoke --json viewerPermission   # si gh est installé : WRITE ou ADMIN attendu
+git status                               # état de l'arbre de travail
+```
+
+Vérifier aussi que `CAHIER_DES_CHARGES.md` existe à la racine. S'il manque, le dire à Arnaud et attendre.
+
+Quand le dépôt local contient au moins un commit, tester l'accès en écriture sans rien publier :
+
+```bash
+git push --dry-run origin HEAD
+```
+
+Si le dépôt distant est vide, l'accès en écriture est vérifié au premier push, qui contient uniquement `CLAUDE.md`, `CAHIER_DES_CHARGES.md`, `.gitignore` et `.env.example`.
+
+**Si une vérification échoue :**
+- S'arrêter immédiatement et ne rien développer.
+- Indiquer à Arnaud la commande qui a échoué et la nature de l'erreur, sans recopier de jeton ni de clé.
+- Ne pas contourner : pas de jeton dans l'URL du remote, pas de nouveau dépôt, pas de copie du code ailleurs.
+- Ne pas demander à Arnaud de coller un secret dans la conversation. L'authentification se configure sur le serveur de dev, en dehors du dépôt (clé SSH, `gh auth login` ou gestionnaire d'identifiants git).
+
+## Secrets
+
+- **Aucun secret dans le dépôt** : ni mot de passe, ni jeton, ni clé, ni identifiant, ni contenu de `.env`, que ce soit dans le code, les tests, la documentation, les exemples, les logs ou l'historique git.
+- Les identifiants de `/admin` et `/remote`, les jetons Telegram, les paramètres de messagerie et tout autre secret sont lus depuis des variables d'environnement, définies dans un fichier `.env` **jamais commité**.
+- Fournir un fichier `.env.example` ne contenant que des noms de variables et des valeurs fictives (par exemple `CHANGE_ME`).
+- Créer `.gitignore` dès le jalon 0, avec au minimum : `.env`, `*.env`, la bibliothèque audio, la base SQLite et ses fichiers WAL, les clés (`*.pem`, `*.key`), `__pycache__/`, `node_modules/`, les dossiers de build et de logs.
+- Au jalon 0, installer un contrôle de détection de secrets avant commit (par exemple un hook pre-commit avec gitleaks). Avant chaque commit, relire `git diff --cached`.
+- Ne jamais lire, copier ni afficher les clés SSH ou les jetons GitHub d'Arnaud. Ne jamais afficher le contenu de `.env` dans la conversation.
+- Si un secret a été commité par erreur : s'arrêter, prévenir Arnaud, considérer le secret comme compromis (il doit être changé). Ne pas réécrire l'historique ni forcer un push sans son accord explicite.
+
+## Résumé du projet
+
+- **Modes** : animateur (pilotage complet par la télécommande `/remote`) et autonome supervisé (QR code, clients qui ajoutent des titres, file triée automatiquement). L'administration est sur `/admin`.
+- **Pipeline d'import** : yt-dlp, normalisation à moins 12 LUFS, séparation voix et instrumental (Demucs), paroles, synchronisation. Un paramètre d'administration choisit le lieu de traitement : serveur, ou import local depuis un PC plus puissant avec envoi vers le serveur.
+- **Affichage** : paroles sur trois lignes avec contour, fond animé coloré, aucune image de clip, bandeau d'annonces en texte, QR code en mode autonome.
+- **Technologie** : backend Python avec FastAPI et WebSockets, SQLite en mode WAL, front TypeScript avec React et Vite, conteneur worker séparé pour les imports, Docker Compose.
+- **Serveur de production** : processeur i5 de 6e génération, 8 Go de RAM, environ 20 % de CPU utilisés en soirée, environ 5 Go libres. Les traitements lourds sont plafonnés, exécutés un par un, à priorité basse.
+- **Intégration** : même organisation que les autres applications du serveur (Docker Compose, reverse proxy habituel), sauvegardée par les scripts existants. Aucun outil installé en local sur le serveur, tout est dans les conteneurs.
+
+## Méthode de travail
+
+- Le développement suit les jalons 0 à 5 de la section 14 du cahier des charges. **Un jalon par session.** Annoncer le jalon en cours au début de la session.
+- Une branche par jalon (par exemple `jalon-1-pipeline`). Fusion dans la branche par défaut uniquement après validation d'Arnaud.
+- Des tests automatiques pour chaque jalon, une démonstration à la fin, un commit par étape cohérente. Messages de commit en français, courts et précis.
+- Jamais de `git push --force`, de `git reset --hard` sur du travail non sauvegardé ni de réécriture d'historique sans demande explicite.
+- Pas de déploiement en production sans demande explicite d'Arnaud, et toujours après un diagnostic de l'état du serveur.
+- En fin de session, mettre à jour la section « Jalon en cours » ci-dessous (sans aucun secret).
+
+## Langue et typographie
+
+- Textes visibles par les utilisateurs, documentation et messages de commit : en français irréprochable, avec tous les accents.
+- Ne jamais utiliser de tiret semi-cadratin, ni dans les textes de l'interface, ni dans la documentation, ni dans les commentaires.
+- Noms de variables, de fonctions et de fichiers : en anglais.
+
+## Jalon en cours
+
+- Jalon 0 (socle) : non démarré.
