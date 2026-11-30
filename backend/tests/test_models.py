@@ -122,3 +122,12 @@ def test_file_database_uses_wal_and_foreign_keys(tmp_path: Path):
 def test_app_startup_creates_the_tables(client):
     names = set(inspect(client.app.state.engine).get_table_names())
     assert {"import_jobs", "tracks", "settings"} <= names
+
+
+def test_datetimes_come_back_as_utc(session):
+    session.add(ImportJob(artist="A", title="T"))
+    session.commit()
+    session.expire_all()
+    job = session.scalars(select(ImportJob)).one()
+    assert job.created_at.utcoffset().total_seconds() == 0
+    assert job.updated_at.utcoffset().total_seconds() == 0

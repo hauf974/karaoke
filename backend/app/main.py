@@ -8,7 +8,14 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import Settings, get_settings
 from .db import create_db_engine, create_session_factory, initialise_schema
-from .routes import admin, health, remote
+from .routes import (
+    admin,
+    admin_imports,
+    admin_library,
+    admin_settings,
+    health,
+    remote,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -18,8 +25,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         engine = create_db_engine(settings.database_path)
         initialise_schema(engine)
-        app.state.engine = engine
-        app.state.session_factory = create_session_factory(engine)
+        session_factory = create_session_factory(engine)
+        for target in (app, api):
+            target.state.engine = engine
+            target.state.session_factory = session_factory
         try:
             yield
         finally:
@@ -38,6 +47,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = FastAPI(title="Karaoké LTN API")
     api.include_router(health.router)
     api.include_router(admin.router)
+    api.include_router(admin_imports.router)
+    api.include_router(admin_library.router)
+    api.include_router(admin_settings.router)
     api.include_router(remote.router)
     app.mount("/api", api)
 

@@ -1,10 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Float, String
+from sqlalchemy import Float, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, string_enum, utcnow
+from .base import Base, UTCDateTime, string_enum, utcnow
 
 
 class TrackStatus(StrEnum):
@@ -31,5 +31,5 @@ class Track(Base):
     status: Mapped[TrackStatus] = mapped_column(string_enum(TrackStatus))
     source: Mapped[TrackSource] = mapped_column(string_enum(TrackSource))
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow
+        UTCDateTime(), default=utcnow
     )
