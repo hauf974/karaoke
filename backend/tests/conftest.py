@@ -7,9 +7,7 @@ from app.auth import hash_password
 from app.config import Settings
 from app.main import create_app
 
-ADMIN_USER = "admin_test"
 ADMIN_PASSWORD = "motdepasse-admin"
-REMOTE_USER = "remote_test"
 REMOTE_PASSWORD = "motdepasse-remote"
 
 
@@ -17,9 +15,7 @@ REMOTE_PASSWORD = "motdepasse-remote"
 def settings(tmp_path: Path) -> Settings:
     return Settings(
         session_secret="x" * 32,
-        admin_user=ADMIN_USER,
         admin_password_hash=hash_password(ADMIN_PASSWORD),
-        remote_user=REMOTE_USER,
         remote_password_hash=hash_password(REMOTE_PASSWORD),
         data_dir=tmp_path / "data",
         static_dir=tmp_path / "static",

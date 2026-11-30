@@ -9,10 +9,7 @@ class Settings(BaseSettings):
 
     session_secret: str = Field(min_length=16)
 
-    admin_user: str = Field(min_length=1)
     admin_password_hash: str = Field(min_length=1)
-
-    remote_user: str = Field(min_length=1)
     remote_password_hash: str = Field(min_length=1)
 
     data_dir: Path = Path("/data")

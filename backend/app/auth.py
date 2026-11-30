@@ -21,26 +21,22 @@ def hash_password(plain: str) -> str:
     return _pwd.hash(plain)
 
 
-def login_session(request: Request, role: Role, username: str) -> None:
+def login_session(request: Request, role: Role) -> None:
     request.session["role"] = role
-    request.session["user"] = username
 
 
 def logout_session(request: Request) -> None:
     request.session.clear()
 
 
-def _require(request: Request, expected: Role) -> str:
-    role = request.session.get("role")
-    user = request.session.get("user")
-    if role != expected or not isinstance(user, str):
+def _require(request: Request, expected: Role) -> None:
+    if request.session.get("role") != expected:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    return user
 
 
-def require_admin(request: Request) -> str:
-    return _require(request, "admin")
+def require_admin(request: Request) -> None:
+    _require(request, "admin")
 
 
-def require_remote(request: Request) -> str:
-    return _require(request, "remote")
+def require_remote(request: Request) -> None:
+    _require(request, "remote")

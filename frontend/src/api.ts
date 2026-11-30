@@ -1,7 +1,6 @@
 export type Space = "admin" | "remote";
 
 export interface Me {
-  user: string;
   role: Space;
 }
 
@@ -36,8 +35,8 @@ export const api = {
   me(space: Space): Promise<Me> {
     return request<Me>("GET", `/api/${space}/me`);
   },
-  login(space: Space, username: string, password: string): Promise<Me> {
-    return request<Me>("POST", `/api/${space}/login`, { username, password });
+  login(space: Space, password: string): Promise<Me> {
+    return request<Me>("POST", `/api/${space}/login`, { password });
   },
   logout(space: Space): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>("POST", `/api/${space}/logout`);

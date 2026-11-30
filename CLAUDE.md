@@ -81,4 +81,8 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 ## Jalon en cours
 
-- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Docker Compose, backend FastAPI, SQLite en mode WAL, front React, authentification de `/admin` et `/remote` par cookie de session signé, hashs bcrypt dans `app.env`. Tests pytest (12) au vert. Fusion dans `main` en attente de validation d'Arnaud.
+- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Docker Compose, backend FastAPI, SQLite en mode WAL, front React, authentification de `/admin` et `/remote` par cookie de session signé, hashs bcrypt dans `app.env`. Tests pytest au vert. Fusion dans `main` en attente de validation d'Arnaud.
+
+### Décisions prises pendant le jalon 0 qui s'écartent du cahier des charges
+
+- Section 10 du cahier des charges : identifiant + mot de passe pour `/admin` et `/remote`. Décidé à l'implémentation de simplifier en **mot de passe seul**, pour que la télécommande d'animateur et l'administration se connectent en une étape. Les variables `ADMIN_USER` et `REMOTE_USER` ont disparu, seules `ADMIN_PASSWORD_HASH` et `REMOTE_PASSWORD_HASH` subsistent.

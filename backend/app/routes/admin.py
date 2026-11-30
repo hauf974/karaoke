@@ -13,7 +13,6 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 class LoginPayload(BaseModel):
-    username: str
     password: str
 
 
@@ -23,12 +22,10 @@ def login(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
-    if payload.username != settings.admin_user or not verify_password(
-        payload.password, settings.admin_password_hash
-    ):
+    if not verify_password(payload.password, settings.admin_password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    login_session(request, "admin", payload.username)
-    return {"user": payload.username}
+    login_session(request, "admin")
+    return {"role": "admin"}
 
 
 @router.post("/logout")
@@ -38,5 +35,5 @@ def logout(request: Request) -> dict[str, bool]:
 
 
 @router.get("/me")
-def me(user: str = Depends(require_admin)) -> dict[str, str]:
-    return {"user": user, "role": "admin"}
+def me(_: None = Depends(require_admin)) -> dict[str, str]:
+    return {"role": "admin"}

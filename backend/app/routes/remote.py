@@ -13,7 +13,6 @@ router = APIRouter(prefix="/remote", tags=["remote"])
 
 
 class LoginPayload(BaseModel):
-    username: str
     password: str
 
 
@@ -23,12 +22,10 @@ def login(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
-    if payload.username != settings.remote_user or not verify_password(
-        payload.password, settings.remote_password_hash
-    ):
+    if not verify_password(payload.password, settings.remote_password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    login_session(request, "remote", payload.username)
-    return {"user": payload.username}
+    login_session(request, "remote")
+    return {"role": "remote"}
 
 
 @router.post("/logout")
@@ -38,5 +35,5 @@ def logout(request: Request) -> dict[str, bool]:
 
 
 @router.get("/me")
-def me(user: str = Depends(require_remote)) -> dict[str, str]:
-    return {"user": user, "role": "remote"}
+def me(_: None = Depends(require_remote)) -> dict[str, str]:
+    return {"role": "remote"}

@@ -26,7 +26,7 @@ export function SpacePage({ space, title }: Props) {
     return <LoginForm space={space} title={title} onLogin={setMe} />;
   }
 
-  return <Connected space={space} title={title} me={me} onLogout={() => setMe(null)} />;
+  return <Connected space={space} title={title} onLogout={() => setMe(null)} />;
 }
 
 function LoginForm({
@@ -38,7 +38,6 @@ function LoginForm({
   title: string;
   onLogin: (me: Me) => void;
 }) {
-  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +47,11 @@ function LoginForm({
     setSubmitting(true);
     setError(null);
     try {
-      const value = await api.login(space, username, password);
+      const value = await api.login(space, password);
       onLogin(value);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setError("Identifiant ou mot de passe incorrect.");
+        setError("Mot de passe incorrect.");
       } else {
         setError("Erreur de connexion.");
       }
@@ -65,20 +64,11 @@ function LoginForm({
     <form className="card" onSubmit={submit}>
       <h1>{title}</h1>
       <label>
-        Identifiant
-        <input
-          type="text"
-          autoComplete="username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          required
-        />
-      </label>
-      <label>
         Mot de passe
         <input
           type="password"
           autoComplete="current-password"
+          autoFocus
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           required
@@ -95,12 +85,10 @@ function LoginForm({
 function Connected({
   space,
   title,
-  me,
   onLogout,
 }: {
   space: Space;
   title: string;
-  me: Me;
   onLogout: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -118,9 +106,7 @@ function Connected({
   return (
     <div className="card">
       <h1>{title}</h1>
-      <p>
-        Connecté en tant que <strong>{me.user}</strong>.
-      </p>
+      <p>Session {space} ouverte.</p>
       <p>Jalon 0 : espace protégé. Les fonctionnalités viennent dans les jalons suivants.</p>
       <button type="button" onClick={logout} disabled={busy}>
         {busy ? "Déconnexion…" : "Se déconnecter"}
