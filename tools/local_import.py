@@ -59,23 +59,39 @@ def build_bundle(result: PipelineResult, library_dir: Path, destination: Path) -
     return destination
 
 
-def upload_bundle(server: str, password: str, bundle: Path) -> dict:
-    import requests
+class ServerRefused(Exception):
+    """Le serveur a refusé la connexion ou le bundle ; le message est destiné à l'administrateur."""
 
-    session = requests.Session()
-    login = session.post(f"{server}/api/admin/login", json={"password": password}, timeout=30)
-    if login.status_code == 401:
-        raise SystemExit("Mot de passe d'administration refusé par le serveur.")
-    login.raise_for_status()
+
+def login(session, server: str, password: str) -> None:
+    response = session.post(f"{server}/api/admin/login", json={"password": password}, timeout=30)
+    if response.status_code == 401:
+        raise ServerRefused("Mot de passe d'administration refusé par le serveur.")
+    response.raise_for_status()
+
+
+def post_bundle(session, server: str, bundle: Path, job_id: int | None = None) -> dict:
     with bundle.open("rb") as handle:
         response = session.post(
             f"{server}/api/admin/library/upload",
             files={"bundle": (bundle.name, handle, "application/zip")},
+            data={} if job_id is None else {"job_id": str(job_id)},
             timeout=600,
         )
     if response.status_code != 201:
-        raise SystemExit(f"Envoi refusé ({response.status_code}) : {response.text}")
+        raise ServerRefused(f"Envoi refusé ({response.status_code}) : {response.text}")
     return response.json()
+
+
+def upload_bundle(server: str, password: str, bundle: Path) -> dict:
+    import requests
+
+    session = requests.Session()
+    try:
+        login(session, server, password)
+        return post_bundle(session, server, bundle)
+    except ServerRefused as refusal:
+        raise SystemExit(str(refusal))
 
 
 def main() -> int:
