@@ -267,7 +267,7 @@ Dans le service `web`, laisser les ressources par défaut.
 - [x] Bloc E — Séparation voix et instrumental (Demucs)
 - [x] Bloc F — Paroles via LRCLIB
 - [x] Bloc G — Orchestration, mesure et démo
-- [ ] Bloc H — Lieu de traitement et import local
+- [x] Bloc H — Lieu de traitement et import local
 - [ ] `CLAUDE.md` section « Jalon en cours » mise à jour
 - [ ] Rapport de mesure consigné
 

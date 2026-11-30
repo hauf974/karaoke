@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     remote_password_hash: str = Field(min_length=1)
 
     data_dir: Path = Path("/data")
+    library_dir: Path = Path("/library")
     static_dir: Path = Path("/app/static")
 
     @property

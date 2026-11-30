@@ -143,9 +143,6 @@ class TestLibrary:
         assert tracks[0]["status"] == "ready"
         assert tracks[0]["source"] == "server_pipeline"
 
-    def test_upload_not_implemented_yet(self, admin):
-        assert admin.post("/api/admin/library/upload").status_code == 501
-
 
 class TestSettings:
     def test_default_value(self, admin):
