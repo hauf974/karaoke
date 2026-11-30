@@ -1,0 +1,50 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    image: karaoke-web
+    env_file:
+      - path: app.env
+        required: true
+        format: raw
+    environment:
+      DATA_DIR: /data
+      STATIC_DIR: /app/static
+    volumes:
+      - karaoke_data:/data
+      - karaoke_library:/library
+      # Monté en lecture-écriture pour que le script hash_password puisse
+      # mettre à jour les lignes ADMIN_PASSWORD_HASH et REMOTE_PASSWORD_HASH
+      # en place, sans copier-coller manuel.
+      - ./app.env:/app/app.env
+    ports:
+      # En dev, le serveur n'est pas exposé sur Internet, donc 0.0.0.0 est
+      # acceptable pour tester depuis le LAN. Surchargez WEB_BIND/WEB_PORT
+      # dans un .env à la racine (lu par compose) pour restreindre.
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8000"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    image: karaoke-worker
+    env_file:
+      - path: app.env
+        required: true
+        format: raw
+    volumes:
+      - karaoke_data:/data
+      - karaoke_library:/library
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2g
+    restart: unless-stopped
+
+volumes:
+  karaoke_data:
+  karaoke_library:

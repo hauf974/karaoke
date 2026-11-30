@@ -1,0 +1,65 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from .config import Settings, get_settings
+from .db import initialise_schema, open_database
+from .routes import admin, health, remote
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        connection = open_database(settings.database_path)
+        initialise_schema(connection)
+        app.state.database = connection
+        try:
+            yield
+        finally:
+            connection.close()
+
+    app = FastAPI(title="Karaoké LTN", lifespan=lifespan)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.session_secret,
+        session_cookie="karaoke_session",
+        same_site="lax",
+        https_only=False,
+        max_age=60 * 60 * 24,
+    )
+
+    api = FastAPI(title="Karaoké LTN API")
+    api.include_router(health.router)
+    api.include_router(admin.router)
+    api.include_router(remote.router)
+    app.mount("/api", api)
+
+    _mount_frontend(app, settings.static_dir)
+
+    return app
+
+
+def _mount_frontend(app: FastAPI, static_dir: Path) -> None:
+    index = static_dir / "index.html"
+    if not index.exists():
+        @app.get("/")
+        def _missing_front() -> JSONResponse:
+            return JSONResponse(
+                {"detail": "Front non construit. Lancer le build Vite."},
+                status_code=503,
+            )
+        return
+
+    assets_dir = static_dir / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    def spa(full_path: str) -> FileResponse:
+        return FileResponse(index)
