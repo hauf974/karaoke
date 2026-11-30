@@ -24,6 +24,7 @@ class ImportCreate(BaseModel):
     youtube_url: Url | None = None
     artist: Text | None = None
     title: Text | None = None
+    channel: ImportChannel = ImportChannel.ADMIN
 
     @model_validator(mode="after")
     def check_reference(self) -> "ImportCreate":
@@ -66,6 +67,7 @@ def create_import(
         artist=payload.artist,
         title=payload.title,
         status=ImportStatus.PENDING,
+        channel=payload.channel,
     )
     session.add(job)
     session.commit()

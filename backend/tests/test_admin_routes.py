@@ -53,6 +53,28 @@ class TestImports:
         assert response.json()["artist"] == "Artiste"
         assert response.json()["youtube_url"] is None
 
+    def test_channel_defaults_to_admin(self, admin):
+        body = admin.post(
+            "/api/admin/imports", json={"artist": "Artiste", "title": "Titre"}
+        ).json()
+        assert body["channel"] == "admin"
+        assert body["assigned_agent_id"] is None
+        assert body["attempts"] == 0
+
+    def test_channel_can_be_given(self, admin):
+        body = admin.post(
+            "/api/admin/imports",
+            json={"artist": "Artiste", "title": "Titre", "channel": "batch"},
+        ).json()
+        assert body["channel"] == "batch"
+
+    def test_unknown_channel_is_rejected(self, admin):
+        response = admin.post(
+            "/api/admin/imports",
+            json={"artist": "Artiste", "title": "Titre", "channel": "inconnu"},
+        )
+        assert response.status_code == 422
+
     @pytest.mark.parametrize(
         "payload",
         [
