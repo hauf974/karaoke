@@ -3,6 +3,7 @@ import signal
 import threading
 from collections.abc import Callable
 from enum import StrEnum
+from functools import partial
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -12,7 +13,7 @@ from app.models.base import utcnow
 
 from .config import WorkerSettings
 from .db import create_db_engine, create_session_factory, initialise_schema
-from .pipeline.fake import fake_pipeline
+from .pipeline import orchestrator
 from .pipeline.types import PipelineInput, PipelineResult
 
 log = logging.getLogger("worker.loop")
@@ -137,8 +138,9 @@ def tick(session_factory: SessionFactory, pipeline: Pipeline) -> TickResult:
     return TickResult.PROCESSED
 
 
-def run(settings: WorkerSettings | None = None, pipeline: Pipeline = fake_pipeline) -> None:
+def run(settings: WorkerSettings | None = None, pipeline: Pipeline | None = None) -> None:
     settings = settings or WorkerSettings()
+    pipeline = pipeline or partial(orchestrator.run, work_root=settings.work_dir)
     engine = create_db_engine(settings.database_path)
     initialise_schema(engine)
     session_factory = create_session_factory(engine)

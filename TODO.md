@@ -263,7 +263,7 @@ Dans le service `web`, laisser les ressources par défaut.
 - [x] Bloc A — Base SQLAlchemy 2, modèles communs
 - [x] Bloc B — Routes d'administration (coquilles reliées à la DB)
 - [x] Bloc C — Boucle du worker avec sondage DB
-- [ ] Bloc D — Téléchargement yt-dlp et normalisation ffmpeg
+- [x] Bloc D — Téléchargement yt-dlp et normalisation ffmpeg
 - [ ] Bloc E — Séparation voix et instrumental (Demucs)
 - [ ] Bloc F — Paroles via LRCLIB
 - [ ] Bloc G — Orchestration, mesure et démo

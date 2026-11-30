@@ -7,7 +7,7 @@ from worker.loop import (
     reset_interrupted_jobs,
     tick,
 )
-from worker.pipeline.fake import fake_pipeline
+from tests.fakes import fake_pipeline
 from worker.pipeline.types import PipelineResult
 
 

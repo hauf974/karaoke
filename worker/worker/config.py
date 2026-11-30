@@ -7,6 +7,7 @@ class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("/data")
+    work_dir: Path = Path("/tmp")
     poll_seconds: float = 5.0
     local_mode_sleep_seconds: float = 30.0
 

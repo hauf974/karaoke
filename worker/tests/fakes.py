@@ -2,7 +2,7 @@ import time
 
 from app.models import TrackStatus
 
-from .types import PipelineInput, PipelineResult
+from worker.pipeline.types import PipelineInput, PipelineResult
 
 
 def fake_pipeline(pipeline_input: PipelineInput, delay_seconds: float = 2.0) -> PipelineResult:
