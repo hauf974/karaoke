@@ -81,7 +81,21 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 ## Jalon en cours
 
-- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Docker Compose, backend FastAPI, SQLite en mode WAL, front React, authentification de `/admin` et `/remote` par cookie de session signé, hashs bcrypt dans `app.env`. Tests pytest au vert. Fusion dans `main` en attente de validation d'Arnaud.
+- Jalon 0 (socle) : terminé sur la branche `jalon-0-socle`. Fusion dans `main` en attente de validation d'Arnaud.
+- Jalon 1 (pipeline d'import) : code terminé sur la branche `jalon-1-pipeline`, créée depuis `jalon-0-socle`. Blocs A à H livrés, un commit par bloc. Tests au vert : 83 (web), 55 (worker), plus les tests des outils.
+- **Reste à faire pour clore le jalon 1** : la démonstration réelle et le rapport de mesure. Le serveur de dev (3,8 Go de RAM) swappe pendant la séparation Demucs (pic mesuré à environ 2,2 Go dans le conteneur) et n'a pas pu terminer un import complet. Lancer `tools/measure_import.py` sur la machine cible (serveur de production ou PC plus puissant), puis consigner les temps ici. Le téléchargement (7 s) et la normalisation (13 s) d'une chanson de 137 s ont été mesurés sur le serveur de dev.
+- Pour valider les imports sur le serveur de dev, libérer de la mémoire d'abord. Aucun import réel ne doit tourner en parallèle d'autres services lourds.
+
+### Décisions prises pendant le jalon 1
+
+- Séparation : Demucs 4.1 charge `mdx_extra_q` depuis Hugging Face (cache `/opt/hf` dans l'image, mode hors ligne à l'exécution). Le modèle quantisé exige `diffq`.
+- Prise d'une tâche par le worker : un seul `UPDATE ... RETURNING` atomique, au lieu de `BEGIN IMMEDIATE`. Au démarrage, les jobs `running` repassent en `pending`.
+- Un import dont les paroles sont absentes ou non synchronisées donne un job et une piste en statut `lyrics_missing` (pas une erreur).
+- Dates : stockées en UTC et toujours restituées avec fuseau (type `UTCDateTime`).
+- Envoi de bundle : `ffprobe` est installé dans l'image web pour valider codec et durée. Un titre déjà présent est refusé (409), le remplacement revient à l'administrateur (jalon 5).
+- Mesure : `tools/measure_import.py` échantillonne la mémoire avec `docker stats` (pas de lecture de `/proc`).
+- Un 403 YouTube transitoire a été vu une fois, sans nouvelle tentative automatique.
+- Les paroles brutes (`lyrics.txt`) ne sont pas envoyées par `tools/local_import.py`.
 
 ### Décisions prises pendant le jalon 0 qui s'écartent du cahier des charges
 

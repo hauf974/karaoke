@@ -268,7 +268,7 @@ Dans le service `web`, laisser les ressources par défaut.
 - [x] Bloc F — Paroles via LRCLIB
 - [x] Bloc G — Orchestration, mesure et démo
 - [x] Bloc H — Lieu de traitement et import local
-- [ ] `CLAUDE.md` section « Jalon en cours » mise à jour
+- [x] `CLAUDE.md` section « Jalon en cours » mise à jour
 - [ ] Rapport de mesure consigné
 
 Fin du document.
