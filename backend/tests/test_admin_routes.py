@@ -53,6 +53,28 @@ class TestImports:
         assert response.json()["artist"] == "Artiste"
         assert response.json()["youtube_url"] is None
 
+    def test_channel_defaults_to_admin(self, admin):
+        body = admin.post(
+            "/api/admin/imports", json={"artist": "Artiste", "title": "Titre"}
+        ).json()
+        assert body["channel"] == "admin"
+        assert body["assigned_agent_id"] is None
+        assert body["attempts"] == 0
+
+    def test_channel_can_be_given(self, admin):
+        body = admin.post(
+            "/api/admin/imports",
+            json={"artist": "Artiste", "title": "Titre", "channel": "batch"},
+        ).json()
+        assert body["channel"] == "batch"
+
+    def test_unknown_channel_is_rejected(self, admin):
+        response = admin.post(
+            "/api/admin/imports",
+            json={"artist": "Artiste", "title": "Titre", "channel": "inconnu"},
+        )
+        assert response.status_code == 422
+
     @pytest.mark.parametrize(
         "payload",
         [
@@ -148,21 +170,21 @@ class TestSettings:
     def test_default_value(self, admin):
         response = admin.get("/api/admin/settings")
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "server"}
+        assert response.json() == {"processing_location": "local"}
 
     def test_write_then_read(self, admin):
         response = admin.put(
-            "/api/admin/settings", json={"processing_location": "local"}
+            "/api/admin/settings", json={"processing_location": "server"}
         )
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "local"}
-        assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "local"
-        }
-
-        admin.put("/api/admin/settings", json={"processing_location": "server"})
+        assert response.json() == {"processing_location": "server"}
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "server"
+        }
+
+        admin.put("/api/admin/settings", json={"processing_location": "local"})
+        assert admin.get("/api/admin/settings").json() == {
+            "processing_location": "local"
         }
 
     def test_value_out_of_domain(self, admin):
@@ -171,10 +193,10 @@ class TestSettings:
         )
         assert response.status_code == 422
         assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "server"
+            "processing_location": "local"
         }
 
     def test_empty_update_changes_nothing(self, admin):
-        admin.put("/api/admin/settings", json={"processing_location": "local"})
+        admin.put("/api/admin/settings", json={"processing_location": "server"})
         response = admin.put("/api/admin/settings", json={})
-        assert response.json() == {"processing_location": "local"}
+        assert response.json() == {"processing_location": "server"}

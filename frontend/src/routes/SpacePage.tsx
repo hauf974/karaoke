@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, Me, Space, api } from "../api";
-import { ImportSection } from "./ImportSection";
+import { AgentsSection } from "./AgentsSection";
+import { RequestsSection } from "./RequestsSection";
 
 interface Props {
   space: Space;
@@ -109,7 +110,10 @@ function Connected({
       <h1>{title}</h1>
       <p>Session {space} ouverte.</p>
       {space === "admin" ? (
-        <ImportSection />
+        <>
+          <RequestsSection />
+          <AgentsSection />
+        </>
       ) : (
         <p>Les fonctionnalités de la télécommande viennent dans les jalons suivants.</p>
       )}

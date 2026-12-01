@@ -4,7 +4,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +15,7 @@ from ..auth import require_admin
 from ..bundle import BundleError, check_audio, extract_bundle
 from ..config import Settings, get_settings
 from ..db import get_session
-from ..models import Track, TrackSource, TrackStatus
+from ..models import ImportJob, ImportStatus, Track, TrackSource, TrackStatus
 from ..slug import slugify
 
 router = APIRouter(
@@ -47,9 +49,12 @@ def list_tracks(session: Session = Depends(get_session)) -> list[Track]:
 @router.post("/upload", response_model=TrackRead, status_code=status.HTTP_201_CREATED)
 def upload_bundle(
     bundle: UploadFile,
+    job_id: Annotated[int | None, Form()] = None,
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Track:
+    if job_id is not None and session.get(ImportJob, job_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Demande introuvable")
     library = settings.library_dir
     library.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".upload-", dir=library))
@@ -83,6 +88,14 @@ def upload_bundle(
         )
         session.add(track)
         try:
+            if job_id is not None:
+                session.flush()
+                job = session.get(ImportJob, job_id)
+                job.track_id = track.id
+                job.status = ImportStatus.DONE if has_lyrics else ImportStatus.LYRICS_MISSING
+                job.error_message = None
+                job.assigned_agent_id = None
+                job.locked_until = None
             session.commit()
         except Exception:
             session.rollback()

@@ -1,6 +1,7 @@
 import logging
 import shutil
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -17,7 +18,9 @@ log = logging.getLogger("worker.pipeline")
 
 
 @contextmanager
-def timed(job_id: int, step: str):
+def timed(job_id: int, step: str, on_step: Callable[[str], None] | None = None):
+    if on_step is not None:
+        on_step(step)
     started = time.monotonic()
     try:
         yield
@@ -54,21 +57,22 @@ def run(
     work_root: Path = Path("/tmp"),
     library_dir: Path = Path("/library"),
     torch_threads: int = 1,
+    on_step: Callable[[str], None] | None = None,
 ) -> PipelineResult:
     job_id = pipeline_input.job_id
     workdir = work_directory(work_root, job_id)
     try:
-        with timed(job_id, "download"):
+        with timed(job_id, "download", on_step):
             downloaded = download_audio(pipeline_input, workdir)
         log.info(
             "event=download_info job_id=%s uploader=%r title=%r duration=%s",
             job_id, downloaded.uploader, downloaded.title, downloaded.duration_seconds,
         )
 
-        with timed(job_id, "normalize"):
+        with timed(job_id, "normalize", on_step):
             normalized = normalize(downloaded.wav_path, workdir / "normalized.wav")
 
-        with timed(job_id, "separate"):
+        with timed(job_id, "separate", on_step):
             stems = separate(normalized, workdir / "stems", torch_threads=torch_threads)
 
         artist, title = resolve_metadata(pipeline_input, downloaded)
@@ -78,7 +82,7 @@ def run(
         shutil.move(stems.instrumental_path, destination / "instrumental.opus")
         relative = destination.relative_to(library_dir)
 
-        with timed(job_id, "lyrics"):
+        with timed(job_id, "lyrics", on_step):
             lyrics = fetch_lyrics(artist, title, downloaded.duration_seconds, destination)
 
         return PipelineResult(

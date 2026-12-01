@@ -1,6 +1,7 @@
 import pytest
 
 from app.models import ImportJob, ImportStatus, KeyValue, Track, TrackStatus
+from worker.db import create_db_engine, create_session_factory, initialise_schema
 from worker.loop import (
     TickResult,
     claim_next_job,
@@ -152,7 +153,7 @@ def test_running_jobs_are_not_claimed(session_factory):
 def test_local_mode_leaves_jobs_untouched(session_factory):
     job_id = add_job(session_factory)
     with session_factory() as session:
-        session.add(KeyValue(key="processing_location", value="local"))
+        session.merge(KeyValue(key="processing_location", value="local"))
         session.commit()
 
     def forbidden_pipeline(_):
@@ -165,7 +166,7 @@ def test_local_mode_leaves_jobs_untouched(session_factory):
 def test_back_to_server_mode_resumes_work(session_factory):
     job_id = add_job(session_factory)
     with session_factory() as session:
-        session.add(KeyValue(key="processing_location", value="local"))
+        session.merge(KeyValue(key="processing_location", value="local"))
         session.commit()
     tick(session_factory, quick_pipeline)
     with session_factory() as session:
@@ -184,3 +185,25 @@ def test_interrupted_jobs_are_requeued_at_startup(session_factory):
 
     assert load_job(session_factory, interrupted).status is ImportStatus.PENDING
     assert load_job(session_factory, done).status is ImportStatus.DONE
+
+
+def test_interrupted_jobs_held_by_a_local_agent_are_left_alone(session_factory):
+    held = add_job(session_factory, status=ImportStatus.RUNNING, assigned_agent_id="agent-1")
+
+    assert reset_interrupted_jobs(session_factory) == 0
+
+    assert load_job(session_factory, held).status is ImportStatus.RUNNING
+
+
+def test_server_processing_is_disabled_when_the_setting_was_never_written():
+    engine = create_db_engine("sqlite:///:memory:")
+    initialise_schema(engine)
+    factory = create_session_factory(engine)
+    job_id = add_job(factory)
+
+    def forbidden_pipeline(_):
+        pytest.fail("le pipeline ne doit pas tourner sans réglage explicite")
+
+    assert tick(factory, forbidden_pipeline) is TickResult.DISABLED
+    assert load_job(factory, job_id).status is ImportStatus.PENDING
+    engine.dispose()

@@ -26,7 +26,10 @@ services:
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8000"
     restart: unless-stopped
 
+  # `docker compose up` ne démarre pas le worker. Pour l'activer :
+  # `docker compose --profile server-processing up`.
   worker:
+    profiles: ["server-processing"]
     build:
       context: .
       dockerfile: worker/Dockerfile

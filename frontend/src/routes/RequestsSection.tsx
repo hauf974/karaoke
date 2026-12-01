@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ApiError, ImportJob, ImportStatus, api } from "../api";
+import { ApiError, ImportJob, ImportStatus, LocalAgent, SongRequestChannel, api } from "../api";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -10,6 +10,21 @@ const STATUS_LABELS: Record<ImportStatus, string> = {
   error: "Erreur",
   lyrics_missing: "Paroles manquantes",
 };
+
+const CHANNEL_LABELS: Record<SongRequestChannel, string> = {
+  admin: "Administration",
+  animator: "Animateur",
+  client: "Client",
+  batch: "Lot",
+};
+
+function agentLabel(job: ImportJob, agents: LocalAgent[]): string {
+  if (!job.assigned_agent_id) {
+    return "";
+  }
+  const agent = agents.find((candidate) => candidate.id === job.assigned_agent_id);
+  return agent ? agent.name : job.assigned_agent_id.slice(0, 8);
+}
 
 function reference(job: ImportJob): string {
   if (job.youtube_url) {
@@ -27,13 +42,16 @@ function formatDate(value: string): string {
   });
 }
 
-export function ImportSection() {
+export function RequestsSection() {
   const [jobs, setJobs] = useState<ImportJob[]>([]);
+  const [agents, setAgents] = useState<LocalAgent[]>([]);
   const [loadError, setLoadError] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      setJobs(await api.listImports());
+      const [loadedJobs, loadedAgents] = await Promise.all([api.listImports(), api.listAgents()]);
+      setJobs(loadedJobs);
+      setAgents(loadedAgents);
       setLoadError(false);
     } catch {
       setLoadError(true);
@@ -48,15 +66,15 @@ export function ImportSection() {
 
   return (
     <section className="import-section">
-      <h2>Import</h2>
-      <ImportForm onCreated={refresh} />
-      {loadError && <div className="error">Impossible de charger la liste des imports.</div>}
-      <JobList jobs={jobs} />
+      <h2>Demandes</h2>
+      <RequestForm onCreated={refresh} />
+      {loadError && <div className="error">Impossible de charger la liste des demandes.</div>}
+      <JobList jobs={jobs} agents={agents} />
     </section>
   );
 }
 
-function ImportForm({ onCreated }: { onCreated: () => Promise<void> }) {
+function RequestForm({ onCreated }: { onCreated: () => Promise<void> }) {
   const [url, setUrl] = useState("");
   const [artist, setArtist] = useState("");
   const [title, setTitle] = useState("");
@@ -88,7 +106,7 @@ function ImportForm({ onCreated }: { onCreated: () => Promise<void> }) {
       setError(
         err instanceof ApiError && err.status === 422
           ? "Demande refusée : vérifier l'adresse (http ou https) ou l'artiste et le titre."
-          : "Impossible de créer l'import.",
+          : "Impossible de créer la demande.",
       );
     } finally {
       setSubmitting(false);
@@ -127,16 +145,16 @@ function ImportForm({ onCreated }: { onCreated: () => Promise<void> }) {
         </label>
       </div>
       <button type="submit" disabled={submitting}>
-        {submitting ? "Envoi…" : "Lancer l'import"}
+        {submitting ? "Envoi…" : "Ajouter la demande"}
       </button>
       {error && <div className="error">{error}</div>}
     </form>
   );
 }
 
-function JobList({ jobs }: { jobs: ImportJob[] }) {
+function JobList({ jobs, agents }: { jobs: ImportJob[]; agents: LocalAgent[] }) {
   if (jobs.length === 0) {
-    return <p className="hint">Aucun import pour le moment.</p>;
+    return <p className="hint">Aucune demande pour le moment.</p>;
   }
   return (
     <div className="table-wrap">
@@ -145,7 +163,9 @@ function JobList({ jobs }: { jobs: ImportJob[] }) {
           <tr>
             <th>Date</th>
             <th>Référence</th>
+            <th>Canal</th>
             <th>Statut</th>
+            <th>Agent</th>
             <th>Piste</th>
           </tr>
         </thead>
@@ -154,10 +174,12 @@ function JobList({ jobs }: { jobs: ImportJob[] }) {
             <tr key={job.id}>
               <td>{formatDate(job.created_at)}</td>
               <td className="reference">{reference(job)}</td>
+              <td>{CHANNEL_LABELS[job.channel]}</td>
               <td>
                 <span className={`status status-${job.status}`}>{STATUS_LABELS[job.status]}</span>
                 {job.error_message && <div className="job-error">{job.error_message}</div>}
               </td>
+              <td>{agentLabel(job, agents)}</td>
               <td>{job.track_id !== null ? `n° ${job.track_id}` : ""}</td>
             </tr>
           ))}

@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -7,9 +8,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import Settings, get_settings
-from .db import create_db_engine, create_session_factory, initialise_schema
+from .db import (
+    apply_schema_migrations,
+    create_db_engine,
+    create_session_factory,
+    initialise_schema,
+)
+from .maintenance import run_maintenance
 from .routes import (
     admin,
+    admin_agents,
     admin_imports,
     admin_library,
     admin_settings,
@@ -25,13 +33,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         engine = create_db_engine(settings.database_path)
         initialise_schema(engine)
+        apply_schema_migrations(engine)
         session_factory = create_session_factory(engine)
         for target in (app, api):
             target.state.engine = engine
             target.state.session_factory = session_factory
+        maintenance = asyncio.create_task(run_maintenance(session_factory))
         try:
             yield
         finally:
+            maintenance.cancel()
+            with suppress(asyncio.CancelledError):
+                await maintenance
             engine.dispose()
 
     app = FastAPI(title="Karaoké LTN", lifespan=lifespan)
@@ -47,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = FastAPI(title="Karaoké LTN API")
     api.include_router(health.router)
     api.include_router(admin.router)
+    api.include_router(admin_agents.router)
     api.include_router(admin_imports.router)
     api.include_router(admin_library.router)
     api.include_router(admin_settings.router)

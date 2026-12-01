@@ -83,7 +83,10 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 
 - Jalon 0 (socle) : fusionné dans `main`.
 - Jalon 1 (pipeline d'import) : fusionné dans `main`. Tests au vert (83 web, 55 worker), plus les tests des outils. La démo de bout en bout n'a pas pu être validée sur le serveur de dev (3,8 Go de RAM : Demucs y swappe, pic mesuré environ 2,2 Go dans le conteneur). Une mesure complète sur une machine plus puissante reste à consigner avec `tools/measure_import.py`.
-- Jalon 2 (demandes et worker local assisté) : préparé sur la branche `jalon-2-demandes`, pour un modèle plus léger. Détails et blocs à livrer dans `TODO.md` de cette branche.
+- Jalon 2 (demandes et worker local assisté) : fusionné dans `main`. Tests au vert (135 web, 59 worker, 26 tools). Modèle `ImportJob` étendu (canal, agent, verrou, tentatives), table `local_agents`, routes `/api/admin/local-agents` (enregistrement, heartbeat 10 s, prise atomique, verrou 10 min, hors ligne à 5 min), upload avec `job_id`, tâche de maintenance toutes les 60 s, `processing_location` à `local` par défaut, service `worker` du compose dans le profil `server-processing`, agent `tools/local_worker.py`, sections Demandes et Agents dans /admin. Le crochet `on_step` de l'orchestrateur sert à renouveler le verrou à chaque étape.
+- Démonstration du bloc G (3 demandes artiste + titre, Kevin MacLeod, agent dans un conteneur limité à 3 Go sur le serveur de dev de 3,8 Go, qui hébergeait aussi le web) : les trois pistes sont arrivées en bibliothèque, toutes en `lyrics_missing` (LRCLIB ne connaît pas ces titres). Temps par étape : téléchargement 5 à 12 s, normalisation 13 à 19 s, paroles 2 à 5 s, séparation Demucs 2 899 s, 3 744 s et 7 694 s (swap permanent, voir le jalon 1). Pic mémoire de l'agent : environ 2,4 Go. Ces temps de séparation ne sont pas représentatifs : la démonstration sur un PC d'administration avec au moins 4 Go libres reste à faire pour mesurer le temps nominal. Les signes de vie ont subi des délais d'attente à cause du swap, sans conséquence (le verrou est tenu par `renew-lock`). Arrêt par SIGTERM : l'agent termine l'étape, se désenregistre, la liste des agents est vide.
+- Non vérifié en réel : le `kill -9` de l'agent (la remise en file à 5 minutes est couverte par les tests de `requeue_expired_jobs`). Interface `/admin` jamais ouverte dans un navigateur par Claude : seul le build Vite a été vérifié.
+- Jalon 3 (bibliothèque, recherche et lecture) : à préparer. Voir `TODO.md` à la racine pour la relance, et la section 14.4 du cahier des charges pour le périmètre.
 
 ### Décisions prises pendant le jalon 1
 
@@ -95,6 +98,15 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 - Mesure : `tools/measure_import.py` échantillonne la mémoire avec `docker stats` (pas de lecture de `/proc`).
 - Un 403 YouTube transitoire a été vu une fois, sans nouvelle tentative automatique.
 - Les paroles brutes (`lyrics.txt`) ne sont pas envoyées par `tools/local_import.py`.
+
+### Décisions prises pendant le jalon 2
+
+- L'agent local se signale au serveur avec un UUID qu'il génère lui-même, pas une clé d'API, et s'authentifie avec le mot de passe d'administration (session cookie). Heartbeat toutes les 10 secondes. Hors ligne au bout de 5 minutes sans signe de vie.
+- Un verrou par demande (`locked_until`, 10 minutes de vie), rafraîchi à chaque étape par `renew-lock`. Une tâche de maintenance toutes les 60 s remet en `pending` les demandes dont le verrou a expiré ou dont l'agent est hors ligne.
+- `processing_location` passe à `local` par défaut. Le service `worker` du compose part dans le profil `server-processing` : `docker compose up` ne le démarre pas, `docker compose --profile server-processing up` oui.
+- `POST /api/admin/library/upload` accepte un champ de formulaire optionnel `job_id` qui rattache le bundle à la demande qu'un agent traitait.
+- Migrations : pas d'Alembic. `apply_schema_migrations(engine)` tourne au lifespan, lit les colonnes avec `inspect()` et ajoute les manquantes (`ALTER TABLE ADD COLUMN`). Idempotent.
+- Tests des outils (`tools/`) : exécutés dans le conteneur `worker`, avec `PYTHONPATH=/repo/backend:/repo/worker` et le dépôt monté en lecture seule.
 
 ### Décision structurante prise le 1er décembre 2026
 

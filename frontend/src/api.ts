@@ -6,6 +6,8 @@ export interface Me {
 
 export type ImportStatus = "pending" | "running" | "done" | "error" | "lyrics_missing";
 
+export type SongRequestChannel = "admin" | "animator" | "client" | "batch";
+
 export interface ImportJob {
   id: number;
   youtube_url: string | null;
@@ -16,12 +18,25 @@ export interface ImportJob {
   created_at: string;
   updated_at: string;
   track_id: number | null;
+  channel: SongRequestChannel;
+  assigned_agent_id: string | null;
+  locked_until: string | null;
+  attempts: number;
 }
 
 export interface ImportRequest {
   youtube_url?: string;
   artist?: string;
   title?: string;
+  channel?: SongRequestChannel;
+}
+
+export interface LocalAgent {
+  id: string;
+  name: string;
+  first_seen: string;
+  last_seen: string;
+  online: boolean;
 }
 
 async function request<T>(
@@ -65,6 +80,12 @@ export const api = {
     return request<ImportJob[]>("GET", "/api/admin/imports?limit=30");
   },
   createImport(payload: ImportRequest): Promise<ImportJob> {
-    return request<ImportJob>("POST", "/api/admin/imports", payload);
+    return request<ImportJob>("POST", "/api/admin/imports", {
+      channel: "admin",
+      ...payload,
+    });
+  },
+  listAgents(): Promise<LocalAgent[]> {
+    return request<LocalAgent[]>("GET", "/api/admin/local-agents");
   },
 };

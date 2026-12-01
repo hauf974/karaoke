@@ -3,14 +3,20 @@ import subprocess
 
 import pytest
 
+from app.models import KeyValue
 from worker.db import create_db_engine, create_session_factory, initialise_schema
 
 
 @pytest.fixture
 def session_factory():
+    # Le traitement serveur est désactivé par défaut : les tests du pipeline l'activent.
     engine = create_db_engine("sqlite:///:memory:")
     initialise_schema(engine)
-    yield create_session_factory(engine)
+    factory = create_session_factory(engine)
+    with factory() as session:
+        session.add(KeyValue(key="processing_location", value="server"))
+        session.commit()
+    yield factory
     engine.dispose()
 
 

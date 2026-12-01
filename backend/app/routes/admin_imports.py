@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import require_admin
 from ..db import get_session
-from ..models import ImportJob, ImportStatus
+from ..models import ImportChannel, ImportJob, ImportStatus
 
 router = APIRouter(
     prefix="/admin/imports",
@@ -24,6 +24,7 @@ class ImportCreate(BaseModel):
     youtube_url: Url | None = None
     artist: Text | None = None
     title: Text | None = None
+    channel: ImportChannel = ImportChannel.ADMIN
 
     @model_validator(mode="after")
     def check_reference(self) -> "ImportCreate":
@@ -51,6 +52,10 @@ class ImportRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     track_id: int | None
+    channel: ImportChannel
+    assigned_agent_id: str | None
+    locked_until: datetime | None
+    attempts: int
 
 
 @router.post("", response_model=ImportRead, status_code=status.HTTP_201_CREATED)
@@ -62,6 +67,7 @@ def create_import(
         artist=payload.artist,
         title=payload.title,
         status=ImportStatus.PENDING,
+        channel=payload.channel,
     )
     session.add(job)
     session.commit()

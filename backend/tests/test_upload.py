@@ -2,12 +2,13 @@ import io
 import json
 import subprocess
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
-from app.models import Track, TrackSource, TrackStatus
+from app.models import ImportJob, ImportStatus, Track, TrackSource, TrackStatus
 from tests.conftest import ADMIN_PASSWORD
 
 METADATA = {
@@ -56,9 +57,11 @@ def admin(client):
     return client
 
 
-def upload(client, content: bytes, field="bundle"):
+def upload(client, content: bytes, field="bundle", job_id=None):
     return client.post(
-        "/api/admin/library/upload", files={field: ("bundle.zip", content, "application/zip")}
+        "/api/admin/library/upload",
+        files={field: ("bundle.zip", content, "application/zip")},
+        data={} if job_id is None else {"job_id": str(job_id)},
     )
 
 
@@ -198,3 +201,84 @@ def test_upload_registers_track_source(admin, opus_bytes):
     track = stored_tracks(admin)[0]
     assert track.source is TrackSource.LOCAL_BUNDLE
     assert track.status is TrackStatus.READY
+
+
+def make_running_job(client) -> int:
+    with client.app.state.session_factory() as session:
+        job = ImportJob(
+            artist="Édith Piaf",
+            title="La Vie en rose",
+            status=ImportStatus.RUNNING,
+            assigned_agent_id="agent-1",
+            locked_until=datetime(2026, 12, 1, tzinfo=UTC),
+            attempts=1,
+        )
+        session.add(job)
+        session.commit()
+        return job.id
+
+
+def stored_job(client, job_id: int) -> ImportJob:
+    with client.app.state.session_factory() as session:
+        return session.get(ImportJob, job_id)
+
+
+def test_upload_with_job_id_links_the_track_and_closes_the_job(admin, opus_bytes):
+    job_id = make_running_job(admin)
+
+    response = upload(admin, make_bundle(opus_bytes), job_id=job_id)
+
+    assert response.status_code == 201
+    job = stored_job(admin, job_id)
+    assert job.status is ImportStatus.DONE
+    assert job.track_id == response.json()["id"]
+    assert (job.assigned_agent_id, job.locked_until, job.error_message) == (None, None, None)
+
+
+def test_upload_with_job_id_and_no_lyrics_flags_the_job(admin, opus_bytes):
+    job_id = make_running_job(admin)
+
+    response = upload(admin, make_bundle(opus_bytes, lyrics=False), job_id=job_id)
+
+    assert response.status_code == 201
+    job = stored_job(admin, job_id)
+    assert job.status is ImportStatus.LYRICS_MISSING
+    assert job.track_id == response.json()["id"]
+
+
+def test_upload_for_an_unknown_job_is_404_and_stores_nothing(admin, settings, opus_bytes):
+    response = upload(admin, make_bundle(opus_bytes), job_id=999)
+
+    assert response.status_code == 404
+    assert stored_tracks(admin) == []
+    assert not (settings.library_dir / "edith-piaf").exists()
+
+
+def test_job_id_must_be_numeric(admin, opus_bytes):
+    response = upload(admin, make_bundle(opus_bytes), job_id="abc")
+    assert response.status_code == 422
+    assert stored_tracks(admin) == []
+
+
+def test_refused_upload_leaves_the_job_untouched(admin, opus_bytes):
+    assert upload(admin, make_bundle(opus_bytes)).status_code == 201
+    job_id = make_running_job(admin)
+
+    response = upload(admin, make_bundle(opus_bytes), job_id=job_id)
+
+    assert response.status_code == 409
+    job = stored_job(admin, job_id)
+    assert (job.status, job.track_id, job.assigned_agent_id) == (
+        ImportStatus.RUNNING,
+        None,
+        "agent-1",
+    )
+
+
+def test_upload_without_job_id_leaves_other_jobs_alone(admin, opus_bytes):
+    job_id = make_running_job(admin)
+
+    assert upload(admin, make_bundle(opus_bytes)).status_code == 201
+
+    job = stored_job(admin, job_id)
+    assert (job.status, job.track_id) == (ImportStatus.RUNNING, None)

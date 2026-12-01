@@ -135,3 +135,42 @@ def test_no_lyrics_is_not_an_error(tmp_path, stubbed_steps, monkeypatch):
     result = run_job(tmp_path)
     assert result.status is TrackStatus.LYRICS_MISSING
     assert result.lyrics_path is None
+
+
+def test_on_step_is_called_before_each_step_in_order(tmp_path, stubbed_steps):
+    announced = []
+
+    def on_step(step):
+        announced.append(step)
+        # L'annonce précède l'exécution : le répertoire de travail n'existe pas encore.
+        stubbed_steps.setdefault("before_download", not (tmp_path / "tmp" / "import-7").exists())
+
+    orchestrator.run(
+        PipelineInput(job_id=7, youtube_url="https://exemple.org/v", artist=None, title=None),
+        work_root=tmp_path / "tmp",
+        library_dir=tmp_path / "library",
+        on_step=on_step,
+    )
+
+    assert announced == ["download", "normalize", "separate", "lyrics"]
+    assert stubbed_steps["before_download"] is True
+
+
+def test_on_step_can_abort_the_run_and_cleans_up(tmp_path, stubbed_steps):
+    class Abort(Exception):
+        pass
+
+    def on_step(step):
+        if step == "separate":
+            raise Abort
+
+    with pytest.raises(Abort):
+        orchestrator.run(
+            PipelineInput(job_id=7, youtube_url="https://exemple.org/v", artist=None, title=None),
+            work_root=tmp_path / "tmp",
+            library_dir=tmp_path / "library",
+            on_step=on_step,
+        )
+
+    assert "normalized" not in stubbed_steps
+    assert not (tmp_path / "tmp" / "import-7").exists()
