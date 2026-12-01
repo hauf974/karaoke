@@ -73,6 +73,33 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 - Pas de déploiement en production sans demande explicite d'Arnaud, et toujours après un diagnostic de l'état du serveur.
 - En fin de session, mettre à jour la section « Jalon en cours » ci-dessous (sans aucun secret).
 
+## Commandes de test
+
+Reconstituées et validées avec Arnaud pendant le jalon 4 (suite). Toujours lancées depuis la racine du dépôt.
+
+```bash
+# Backend (pytest dans l'image web)
+docker build --target web -t karaoke-web-test .
+docker run --rm karaoke-web-test python -m pytest -q
+
+# Front (vitest, étape Docker dédiée hors chemin de build par défaut)
+docker build --target frontend-test .
+
+# Worker (pytest dans l'image worker, hors tests lents)
+docker run --rm karaoke-worker python -m pytest -q -m "not slow"
+
+# Outils (tools/), dépôt monté en lecture seule
+# -w /repo est indispensable : le répertoire de travail par défaut de
+# l'image worker est /worker, qui contient son propre paquet `app` ; sans
+# ce réglage, `import app` résout vers ce paquet au lieu de celui du dépôt
+# monté, et les tests échouent à la collecte (ModuleNotFoundError).
+docker run --rm -w /repo -v "$(pwd)":/repo:ro \
+  -e PYTHONPATH=/repo/backend:/repo/worker karaoke-worker \
+  python -m pytest -q tools
+```
+
+Si `karaoke-web` ou `karaoke-worker` n'existent pas encore localement, les construire d'abord avec `docker compose build` (ou `docker build --target web -t karaoke-web .` / `docker build -t karaoke-worker ./worker` selon le Dockerfile concerné).
+
 ## Langue et typographie
 
 - Textes visibles par les utilisateurs, documentation et messages de commit : en français irréprochable, avec tous les accents.
