@@ -2,10 +2,16 @@
 # Étape 1 : build du front React avec Vite.
 FROM node:20-slim AS frontend
 WORKDIR /frontend
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 COPY frontend/ ./
 RUN npm run build
+
+# Étape 1 bis : tests du front (vitest). Non construite par `docker compose
+# build` : lancement explicite avec `docker build --target frontend-test .`.
+# Un test instable ne doit pas bloquer un déploiement en soirée.
+FROM frontend AS frontend-test
+RUN npm run test
 
 # Étape 2 : image finale avec le backend FastAPI et les statiques du front.
 FROM python:3.12-slim AS web
