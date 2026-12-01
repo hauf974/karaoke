@@ -210,14 +210,14 @@ Agent local (`tools/requirements.txt`) : `requests` (déjà listé pour `local_i
 
 ## Suivi
 
-- [ ] Bloc A : modèle de demandes avec canal et agents locaux
-- [ ] Bloc B : enregistrement et heartbeat des agents locaux
-- [ ] Bloc C : prise, tenue et clôture des demandes par un agent
-- [ ] Bloc D : désactivation par défaut du worker du serveur
-- [ ] Bloc E : agent local de traitement des demandes
-- [ ] Bloc F : sections Demandes et Agents dans l'administration
-- [ ] Bloc G : démonstration locale de bout en bout
-- [ ] `CLAUDE.md` section « Jalon en cours » mise à jour
-- [ ] Temps d'exécution consignés
+- [x] Bloc A : modèle de demandes avec canal et agents locaux
+- [x] Bloc B : enregistrement et heartbeat des agents locaux
+- [x] Bloc C : prise, tenue et clôture des demandes par un agent
+- [x] Bloc D : désactivation par défaut du worker du serveur
+- [x] Bloc E : agent local de traitement des demandes
+- [x] Bloc F : sections Demandes et Agents dans l'administration
+- [x] Bloc G : démonstration locale de bout en bout
+- [x] `CLAUDE.md` section « Jalon en cours » mise à jour
+- [x] Temps d'exécution consignés
 
 Fin du document.
