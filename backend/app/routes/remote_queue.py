@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from ..queue import (
     get_or_create_singer,
     hold,
     ordered_queue,
+    pick_next,
     pin,
     postpone,
     remove,
@@ -95,6 +96,31 @@ def get_singers(session: Session = Depends(get_session)) -> list[SingerSummary]:
 def get_queue(session: Session = Depends(get_session)) -> list[QueueEntryRead]:
     evening = require_open_evening(session)
     return [_read(session, entry) for entry in ordered_queue(session, evening)]
+
+
+class NextUpRead(BaseModel):
+    queue_entry_id: int
+    track_id: int
+    artist: str
+    title: str
+    singer_name: str
+
+
+@router.get("/queue/next", response_model=NextUpRead | None)
+def get_queue_next(session: Session = Depends(get_session)) -> NextUpRead | None:
+    """Piste que choisirait un enchaînement maintenant (bloc E, préchargement ; bloc F, « À suivre »)."""
+    evening = require_open_evening(session)
+    next_entry = pick_next(session, evening)
+    if next_entry is None:
+        return None
+    read = _read(session, next_entry)
+    return NextUpRead(
+        queue_entry_id=read.id,
+        track_id=read.track_id,
+        artist=read.artist,
+        title=read.title,
+        singer_name=read.singer_name,
+    )
 
 
 @router.post(
@@ -210,13 +236,41 @@ class AdvanceResult(BaseModel):
     queue_entry_id: int | None
 
 
+class AdvancePayload(BaseModel):
+    # Le bouton « Chanson suivante » de la télécommande force toujours le
+    # passage (respect_stop_flag=False, valeur par défaut). L'écran, au
+    # contraire, respecte le drapeau d'arrêt différé à la fin naturelle
+    # d'une chanson (bloc E).
+    respect_stop_flag: bool = False
+    # Protège du double déclenchement (écran et bouton, ou deux écrans) :
+    # si fourni et différent de la chanson actuellement en cours, la route
+    # ne fait rien et répond 409 plutôt que de consommer une deuxième entrée.
+    expected_entry_id: int | None = None
+
+
 @router.post("/queue/advance", response_model=AdvanceResult)
 async def post_advance(
-    request: Request, session: Session = Depends(get_session)
+    request: Request,
+    payload: AdvancePayload | None = Body(default=None),
+    session: Session = Depends(get_session),
 ) -> AdvanceResult:
     evening = require_open_evening(session)
+    payload = payload or AdvancePayload()
+    if payload.expected_entry_id is not None:
+        current = session.scalars(
+            select(QueueEntry).where(
+                QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
+            )
+        ).first()
+        if current is None or current.id != payload.expected_entry_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="La chanson en cours a déjà changé",
+            )
     hub: PlaybackHub = request.app.state.playback
-    next_entry = await advance_evening(session, evening, hub, respect_stop_flag=False)
+    next_entry = await advance_evening(
+        session, evening, hub, respect_stop_flag=payload.respect_stop_flag
+    )
     return AdvanceResult(
         track_id=next_entry.track_id if next_entry else None,
         queue_entry_id=next_entry.id if next_entry else None,

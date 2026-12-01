@@ -116,6 +116,19 @@ export interface AdvanceResult {
   queue_entry_id: number | null;
 }
 
+export interface AdvancePayload {
+  respect_stop_flag?: boolean;
+  expected_entry_id?: number | null;
+}
+
+export interface NextUp {
+  queue_entry_id: number;
+  track_id: number;
+  artist: string;
+  title: string;
+  singer_name: string;
+}
+
 async function request<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
@@ -242,7 +255,10 @@ export const api = {
   unpinQueueEntry(entryId: number): Promise<QueueEntry> {
     return request<QueueEntry>("DELETE", `/api/remote/queue/${entryId}/position`);
   },
-  advanceQueue(): Promise<AdvanceResult> {
-    return request<AdvanceResult>("POST", "/api/remote/queue/advance");
+  advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
+    return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);
+  },
+  getNextUp(): Promise<NextUp | null> {
+    return request<NextUp | null>("GET", "/api/remote/queue/next");
   },
 };

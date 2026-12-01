@@ -118,4 +118,19 @@ describe("TrackBytesCache", () => {
     expect(cache.has(2)).toBe(true);
     expect(cache.has(3)).toBe(false);
   });
+
+  it("evictExcept garde la piste en cours et la piste préchargée (bloc E)", async () => {
+    const fetcher = vi.fn(async () => buffer(0));
+    const cache = new TrackBytesCache(fetcher, 10);
+
+    await cache.ensure(1); // ancienne piste
+    await cache.ensure(2); // piste en cours
+    await cache.ensure(3); // piste suivante préchargée
+
+    cache.evictExcept([2, 3]);
+
+    expect(cache.has(1)).toBe(false);
+    expect(cache.has(2)).toBe(true);
+    expect(cache.has(3)).toBe(true);
+  });
 });
