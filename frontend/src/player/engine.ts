@@ -1,4 +1,12 @@
-import { SoundTouchNode } from "@soundtouchjs/audio-worklet";
+// Import de type seul : erasé à la compilation, ne charge rien au moment de
+// l'exécution. La classe réelle est chargée par un `import()` dynamique dans
+// `insertToneNode`, uniquement quand l'étage de tonalité est activé. C'est
+// indispensable : `SoundTouchNode extends AudioWorkletNode`, et la classe
+// `AudioWorkletNode` n'existe pas dans un contexte non sécurisé (HTTP sur une
+// adresse qui n'est pas localhost). Un import statique en tête de ce fichier
+// ferait planter l'application entière au chargement, sur toutes les routes,
+// puisque `engine.ts` est importé par l'écran dès le premier rendu.
+import type { SoundTouchNode } from "@soundtouchjs/audio-worklet";
 import { clampSemitones, quantizeSpeed } from "./pitch";
 import { createTimebase, positionAt, rebase, type Timebase } from "./timebase";
 import type { TrackBytes } from "./preload";
@@ -73,6 +81,12 @@ export class PlayerEngine {
   }
 
   private async insertToneNode(processorUrl: string): Promise<void> {
+    if (typeof AudioWorkletNode === "undefined") {
+      throw new Error(
+        "AudioWorkletNode indisponible : il faut HTTPS ou localhost pour l'étage de tonalité.",
+      );
+    }
+    const { SoundTouchNode } = await import("@soundtouchjs/audio-worklet");
     await SoundTouchNode.register(this.ctx, processorUrl);
     const node = new SoundTouchNode({ context: this.ctx });
     const at = this.ctx.currentTime;
