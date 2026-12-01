@@ -166,3 +166,242 @@ td.reference {
   font-size: 0.8rem;
   word-break: break-word;
 }
+
+.library-search {
+  margin-top: 1.5rem;
+}
+
+.library-search input[type="search"] {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  margin-top: 0.3rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+.library-search__results {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.library-search__results li {
+  margin-bottom: 0.4rem;
+}
+
+.library-search__results button {
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #15151f;
+  color: inherit;
+  cursor: pointer;
+}
+
+.playback-controls {
+  margin-top: 1.5rem;
+}
+
+.playback-controls__now-playing {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  background: #15151f;
+}
+
+.playback-controls .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.playback-controls label {
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.playback-controls input[type="range"] {
+  width: 100%;
+  margin-top: 0.3rem;
+}
+
+.playback-controls__beta {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #333345;
+}
+
+/* Écran de lecture (/screen) : neutralise le centrage global de `body`,
+   sans toucher /admin ni /remote. */
+body.screen-mode {
+  display: block;
+  place-items: unset;
+  min-height: 0;
+  margin: 0;
+  background: none;
+  overflow: hidden;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  background: #fff4e0;
+  color: #241b3a;
+}
+
+/* Fond animé : le flou est déjà dans le dégradé radial (alpha qui décroît),
+   rasterisé une seule fois puis seulement composé. Animer `background-position`
+   ou `filter: blur()` imposerait une repeinture de toute la surface à chaque
+   image, le pire choix sur un PC sans accélération fiable. */
+.screen-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.screen-stage__blob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 90vmax;
+  aspect-ratio: 1;
+  margin: -45vmax 0 0 -45vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation: screen-drift 54s ease-in-out infinite alternate;
+}
+
+.screen-stage__blob--1 {
+  background: radial-gradient(circle, rgba(255, 126, 95, 0.62), rgba(255, 126, 95, 0) 68%);
+}
+
+.screen-stage__blob--2 {
+  background: radial-gradient(circle, rgba(94, 193, 255, 0.55), rgba(94, 193, 255, 0) 68%);
+  animation-duration: 71s;
+  animation-delay: -18s;
+}
+
+.screen-stage__blob--3 {
+  background: radial-gradient(circle, rgba(255, 214, 92, 0.58), rgba(255, 214, 92, 0) 68%);
+  animation-duration: 63s;
+  animation-delay: -37s;
+}
+
+@keyframes screen-drift {
+  from {
+    transform: translate3d(-16vw, -12vh, 0) scale(1);
+  }
+  to {
+    transform: translate3d(14vw, 11vh, 0) scale(1.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-stage__blob {
+    animation: none;
+  }
+}
+
+.screen-start {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  padding: 1rem 2.5rem;
+  border-radius: 999px;
+  border: 0;
+  background: #241b3a;
+  color: #fff4e0;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.screen-banner {
+  position: relative;
+  z-index: 1;
+  margin-top: 1rem;
+  padding: 0.4rem 1.2rem;
+  border-radius: 999px;
+  background: #d63031;
+  color: white;
+  font-size: 0.9rem;
+}
+
+.screen-empty {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.lyrics {
+  position: relative;
+  z-index: 1;
+  width: min(1100px, 92vw);
+  padding: 2rem 0 4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.lyric {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lyric--previous,
+.lyric--next {
+  font-size: clamp(1.4rem, 3vw, 2.6rem);
+  opacity: 0.45;
+}
+
+.lyric--current {
+  font-size: clamp(2.4rem, 5.6vw, 5rem);
+}
+
+/* Contour épais façon sous-titres : `paint-order` est indispensable, sinon le
+   contour est peint par-dessus le remplissage et mange l'intérieur des lettres. */
+.lyric--current span {
+  grid-area: 1 / 1;
+  -webkit-text-stroke: 0.13em #241b3a;
+  paint-order: stroke fill;
+}
+
+.lyric__base {
+  color: #ffffff;
+}
+
+/* Remplissage progressif : deux copies superposées, découpées par clip-path,
+   sans aucune transition ni animation CSS (la position peut sauter : pause,
+   changement de vitesse, déplacement, correction de décalage). */
+.lyric__fill {
+  color: #ff7e5f;
+  clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0);
+}

@@ -1,6 +1,11 @@
-import { FormEvent, useEffect, useState } from "react";
-import { ApiError, Me, Space, api } from "../api";
+import { useEffect, useState } from "react";
+import { Space, TrackSummary, api } from "../api";
+import { LibrarySearch } from "../components/LibrarySearch";
+import { LoginGate } from "../components/LoginGate";
+import { PlaybackControls } from "../components/PlaybackControls";
+import { usePlayback } from "../player/usePlayback";
 import { AgentsSection } from "./AgentsSection";
+import { AudioEffectsSection } from "./AudioEffectsSection";
 import { RequestsSection } from "./RequestsSection";
 
 interface Props {
@@ -9,78 +14,10 @@ interface Props {
 }
 
 export function SpacePage({ space, title }: Props) {
-  const [me, setMe] = useState<Me | null>(null);
-  const [checking, setChecking] = useState(true);
-
-  useEffect(() => {
-    api
-      .me(space)
-      .then((value) => setMe(value))
-      .catch(() => setMe(null))
-      .finally(() => setChecking(false));
-  }, [space]);
-
-  if (checking) {
-    return <div className="card">Chargement…</div>;
-  }
-
-  if (!me) {
-    return <LoginForm space={space} title={title} onLogin={setMe} />;
-  }
-
-  return <Connected space={space} title={title} onLogout={() => setMe(null)} />;
-}
-
-function LoginForm({
-  space,
-  title,
-  onLogin,
-}: {
-  space: Space;
-  title: string;
-  onLogin: (me: Me) => void;
-}) {
-  const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
-      const value = await api.login(space, password);
-      onLogin(value);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError("Mot de passe incorrect.");
-      } else {
-        setError("Erreur de connexion.");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <form className="card" onSubmit={submit}>
-      <h1>{title}</h1>
-      <label>
-        Mot de passe
-        <input
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
-      </label>
-      <button type="submit" disabled={submitting}>
-        {submitting ? "Connexion…" : "Se connecter"}
-      </button>
-      {error && <div className="error">{error}</div>}
-    </form>
+    <LoginGate space={space} title={title}>
+      {(_me, logout) => <Connected space={space} title={title} onLogout={logout} />}
+    </LoginGate>
   );
 }
 
@@ -113,13 +50,50 @@ function Connected({
         <>
           <RequestsSection />
           <AgentsSection />
+          <AudioEffectsSection />
         </>
       ) : (
-        <p>Les fonctionnalités de la télécommande viennent dans les jalons suivants.</p>
+        <RemoteConsole />
       )}
       <button type="button" onClick={logout} disabled={busy}>
         {busy ? "Déconnexion…" : "Se déconnecter"}
       </button>
     </div>
+  );
+}
+
+function RemoteConsole() {
+  const { state, send } = usePlayback();
+  const [track, setTrack] = useState<TrackSummary | null>(null);
+
+  // Reconstruit le titre en cours à partir de l'état partagé, pas d'une
+  // sélection locale : il reste correct après un rechargement de la page ou
+  // une reconnexion, et suit les chargements faits depuis un autre appareil.
+  useEffect(() => {
+    const trackId = state?.track_id ?? null;
+    if (!trackId) {
+      setTrack(null);
+      return;
+    }
+    let cancelled = false;
+    api.getTrack(trackId).then((value) => {
+      if (!cancelled) {
+        setTrack(value);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state?.track_id]);
+
+  const select = (selected: TrackSummary) => {
+    send({ type: "load", track_id: selected.id });
+  };
+
+  return (
+    <>
+      <LibrarySearch onSelect={select} />
+      <PlaybackControls state={state} send={send} track={track} />
+    </>
   );
 }

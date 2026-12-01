@@ -170,21 +170,29 @@ class TestSettings:
     def test_default_value(self, admin):
         response = admin.get("/api/admin/settings")
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "local"}
+        assert response.json() == {
+            "processing_location": "local",
+            "audio_effects_enabled": False,
+        }
 
     def test_write_then_read(self, admin):
         response = admin.put(
             "/api/admin/settings", json={"processing_location": "server"}
         )
         assert response.status_code == 200
-        assert response.json() == {"processing_location": "server"}
+        assert response.json() == {
+            "processing_location": "server",
+            "audio_effects_enabled": False,
+        }
         assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "server"
+            "processing_location": "server",
+            "audio_effects_enabled": False,
         }
 
         admin.put("/api/admin/settings", json={"processing_location": "local"})
         assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "local"
+            "processing_location": "local",
+            "audio_effects_enabled": False,
         }
 
     def test_value_out_of_domain(self, admin):
@@ -193,10 +201,23 @@ class TestSettings:
         )
         assert response.status_code == 422
         assert admin.get("/api/admin/settings").json() == {
-            "processing_location": "local"
+            "processing_location": "local",
+            "audio_effects_enabled": False,
         }
 
     def test_empty_update_changes_nothing(self, admin):
         admin.put("/api/admin/settings", json={"processing_location": "server"})
         response = admin.put("/api/admin/settings", json={})
-        assert response.json() == {"processing_location": "server"}
+        assert response.json() == {
+            "processing_location": "server",
+            "audio_effects_enabled": False,
+        }
+
+    def test_audio_effects_enabled_is_written_and_read_back(self, admin):
+        response = admin.put("/api/admin/settings", json={"audio_effects_enabled": True})
+        assert response.status_code == 200
+        assert response.json()["audio_effects_enabled"] is True
+        assert admin.get("/api/admin/settings").json()["audio_effects_enabled"] is True
+
+        admin.put("/api/admin/settings", json={"audio_effects_enabled": False})
+        assert admin.get("/api/admin/settings").json()["audio_effects_enabled"] is False

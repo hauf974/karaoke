@@ -1,0 +1,149 @@
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from ..auth import require_any_role
+from ..config import Settings, get_settings
+from ..db import get_session
+from ..lyrics import parse_lrc
+from ..models import Track, TrackStatus
+from ..models.tracks import fold
+
+router = APIRouter(
+    prefix="/library",
+    tags=["library"],
+    dependencies=[Depends(require_any_role)],
+)
+
+
+class TrackSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    artist: str
+    title: str
+    duration_seconds: float
+    status: TrackStatus
+    has_lyrics: bool
+
+    @classmethod
+    def from_track(cls, track: Track) -> "TrackSummary":
+        return cls(
+            id=track.id,
+            artist=track.artist,
+            title=track.title,
+            duration_seconds=track.duration_seconds,
+            status=track.status,
+            has_lyrics=track.lyrics_path is not None,
+        )
+
+
+@router.get("/tracks", response_model=list[TrackSummary])
+def search_tracks(
+    q: str = Query(""),
+    limit: int = Query(50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    query = select(Track).order_by(Track.artist, Track.title, Track.id).limit(limit)
+    terms = fold(q).split()
+    if terms:
+        query = query.where(
+            and_(
+                *(
+                    or_(Track.artist_folded.contains(term), Track.title_folded.contains(term))
+                    for term in terms
+                )
+            )
+        )
+    tracks = session.scalars(query)
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/tracks/{track_id}", response_model=TrackSummary)
+def get_track(track_id: int, session: Session = Depends(get_session)) -> TrackSummary:
+    track = session.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return TrackSummary.from_track(track)
+
+
+def _resolve_library_file(settings: Settings, relative: str) -> Path:
+    """Résout un chemin relatif à `library_dir`, en refusant toute sortie du dossier."""
+    library_dir = settings.library_dir.resolve()
+    path = (settings.library_dir / relative).resolve()
+    if not path.is_relative_to(library_dir):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return path
+
+
+@router.get("/tracks/{track_id}/audio/{kind}")
+def get_track_audio(
+    track_id: int,
+    kind: Literal["vocal", "instrumental"],
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> FileResponse:
+    track = session.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    relative = track.vocal_path if kind == "vocal" else track.instrumental_path
+    path = _resolve_library_file(settings, relative)
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    # `FileResponse` gère lui-même les requêtes `Range` (nécessaire au déplacement
+    # dans la chanson) : ne jamais le remplacer par une lecture d'octets maison.
+    return FileResponse(path, media_type="audio/ogg; codecs=opus")
+
+
+class LyricsLineRead(BaseModel):
+    time: float
+    text: str
+
+
+class LyricsRead(BaseModel):
+    lines: list[LyricsLineRead]
+    offset_ms: int
+
+
+@router.get("/tracks/{track_id}/lyrics", response_model=LyricsRead)
+def get_track_lyrics(
+    track_id: int,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> LyricsRead:
+    track = session.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if track.lyrics_path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Cette piste n'a pas de paroles synchronisées")
+    path = _resolve_library_file(settings, track.lyrics_path)
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Le fichier de paroles a disparu du disque")
+    lines = parse_lrc(path.read_text(encoding="utf-8"))
+    return LyricsRead(
+        lines=[LyricsLineRead(time=line.time, text=line.text) for line in lines],
+        offset_ms=track.lyrics_offset_ms,
+    )
+
+
+class LyricsOffsetUpdate(BaseModel):
+    offset_ms: int = Field(ge=-10_000, le=10_000)
+
+
+@router.put("/tracks/{track_id}/lyrics-offset", response_model=TrackSummary)
+def update_lyrics_offset(
+    track_id: int,
+    payload: LyricsOffsetUpdate,
+    session: Session = Depends(get_session),
+) -> TrackSummary:
+    track = session.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    track.lyrics_offset_ms = payload.offset_ms
+    session.commit()
+    return TrackSummary.from_track(track)
