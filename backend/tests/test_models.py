@@ -241,6 +241,11 @@ def test_schema_creates_the_evening_tables(session):
     assert {"evenings", "singers", "queue_entries"} <= names
 
 
+def test_schema_creates_the_announcements_table(session):
+    names = set(inspect(session.get_bind()).get_table_names())
+    assert "announcements" in names
+
+
 def test_evening_defaults_to_open_without_end_time(session):
     session.add(Evening(session_code="ABCD1234"))
     session.commit()

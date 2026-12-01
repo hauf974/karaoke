@@ -20,12 +20,14 @@ from .playback import PlaybackHub
 from .routes import (
     admin,
     admin_agents,
+    admin_announcements,
     admin_imports,
     admin_library,
     admin_settings,
     health,
     library,
     remote,
+    remote_display,
     remote_evening,
     remote_queue,
 )
@@ -74,12 +76,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(health.router)
     api.include_router(admin.router)
     api.include_router(admin_agents.router)
+    api.include_router(admin_announcements.router)
     api.include_router(admin_imports.router)
     api.include_router(admin_library.router)
     api.include_router(admin_settings.router)
     api.include_router(library.router)
     api.include_router(playback_routes.router)
     api.include_router(remote.router)
+    api.include_router(remote_display.router)
     api.include_router(remote_evening.router)
     api.include_router(remote_queue.router)
     app.mount("/api", api)

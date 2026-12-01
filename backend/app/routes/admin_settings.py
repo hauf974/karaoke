@@ -25,6 +25,12 @@ DEFAULT_QUEUE_LIMIT_PER_SINGER = 3
 # Sert aussi de décompte par défaut de l'écran d'attente entre deux chansons
 # (section 7) : les deux notions se recouvrent, un seul réglage.
 DEFAULT_INTER_SONG_WAIT_SECONDS = 5
+# Bloc F : bandeau d'annonces et écran d'attente (section 7).
+DEFAULT_BANNER_ENABLED = True
+DEFAULT_ANNOUNCEMENT_DISPLAY_SECONDS = 10
+DEFAULT_ANNOUNCEMENT_PAUSE_SECONDS = 20
+DEFAULT_NEXT_SINGER_LEAD_SECONDS = 30
+DEFAULT_WAITING_SCREEN_ENABLED = True
 
 
 class SettingsRead(BaseModel):
@@ -33,6 +39,11 @@ class SettingsRead(BaseModel):
     queue_sort_algorithm: QueueSortAlgorithm
     queue_limit_per_singer: int
     inter_song_wait_seconds: int
+    banner_enabled: bool
+    announcement_display_seconds: int
+    announcement_pause_seconds: int
+    next_singer_lead_seconds: int
+    waiting_screen_enabled: bool
 
 
 class SettingsUpdate(BaseModel):
@@ -41,6 +52,11 @@ class SettingsUpdate(BaseModel):
     queue_sort_algorithm: QueueSortAlgorithm | None = None
     queue_limit_per_singer: int | None = Field(default=None, ge=1)
     inter_song_wait_seconds: int | None = Field(default=None, ge=0)
+    banner_enabled: bool | None = None
+    announcement_display_seconds: int | None = Field(default=None, ge=1)
+    announcement_pause_seconds: int | None = Field(default=None, ge=0)
+    next_singer_lead_seconds: int | None = Field(default=None, ge=0)
+    waiting_screen_enabled: bool | None = None
 
 
 def _read_bool(session: Session, key: str, default: bool) -> bool:
@@ -74,6 +90,19 @@ def read_settings(session: Session) -> SettingsRead:
         ),
         inter_song_wait_seconds=_read_int(
             session, "inter_song_wait_seconds", DEFAULT_INTER_SONG_WAIT_SECONDS
+        ),
+        banner_enabled=_read_bool(session, "banner_enabled", DEFAULT_BANNER_ENABLED),
+        announcement_display_seconds=_read_int(
+            session, "announcement_display_seconds", DEFAULT_ANNOUNCEMENT_DISPLAY_SECONDS
+        ),
+        announcement_pause_seconds=_read_int(
+            session, "announcement_pause_seconds", DEFAULT_ANNOUNCEMENT_PAUSE_SECONDS
+        ),
+        next_singer_lead_seconds=_read_int(
+            session, "next_singer_lead_seconds", DEFAULT_NEXT_SINGER_LEAD_SECONDS
+        ),
+        waiting_screen_enabled=_read_bool(
+            session, "waiting_screen_enabled", DEFAULT_WAITING_SCREEN_ENABLED
         ),
     )
 
@@ -115,6 +144,42 @@ def update_settings_values(
         session.merge(
             KeyValue(
                 key="inter_song_wait_seconds", value=str(payload.inter_song_wait_seconds)
+            )
+        )
+        changed = True
+    if payload.banner_enabled is not None:
+        session.merge(
+            KeyValue(key="banner_enabled", value="true" if payload.banner_enabled else "false")
+        )
+        changed = True
+    if payload.announcement_display_seconds is not None:
+        session.merge(
+            KeyValue(
+                key="announcement_display_seconds",
+                value=str(payload.announcement_display_seconds),
+            )
+        )
+        changed = True
+    if payload.announcement_pause_seconds is not None:
+        session.merge(
+            KeyValue(
+                key="announcement_pause_seconds",
+                value=str(payload.announcement_pause_seconds),
+            )
+        )
+        changed = True
+    if payload.next_singer_lead_seconds is not None:
+        session.merge(
+            KeyValue(
+                key="next_singer_lead_seconds", value=str(payload.next_singer_lead_seconds)
+            )
+        )
+        changed = True
+    if payload.waiting_screen_enabled is not None:
+        session.merge(
+            KeyValue(
+                key="waiting_screen_enabled",
+                value="true" if payload.waiting_screen_enabled else "false",
             )
         )
         changed = True

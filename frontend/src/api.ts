@@ -70,6 +70,11 @@ export interface AdminSettings {
   queue_sort_algorithm: QueueSortAlgorithm;
   queue_limit_per_singer: number;
   inter_song_wait_seconds: number;
+  banner_enabled: boolean;
+  announcement_display_seconds: number;
+  announcement_pause_seconds: number;
+  next_singer_lead_seconds: number;
+  waiting_screen_enabled: boolean;
 }
 
 export interface AdminSettingsUpdate {
@@ -78,6 +83,48 @@ export interface AdminSettingsUpdate {
   queue_sort_algorithm?: QueueSortAlgorithm;
   queue_limit_per_singer?: number;
   inter_song_wait_seconds?: number;
+  banner_enabled?: boolean;
+  announcement_display_seconds?: number;
+  announcement_pause_seconds?: number;
+  next_singer_lead_seconds?: number;
+  waiting_screen_enabled?: boolean;
+}
+
+export interface DisplaySettings {
+  inter_song_wait_seconds: number;
+  banner_enabled: boolean;
+  announcement_display_seconds: number;
+  announcement_pause_seconds: number;
+  next_singer_lead_seconds: number;
+  waiting_screen_enabled: boolean;
+}
+
+export interface Announcement {
+  id: number;
+  text: string;
+  active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  created_at: string;
+}
+
+export interface AnnouncementCreate {
+  text: string;
+  active?: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+
+export interface AnnouncementUpdate {
+  text?: string;
+  active?: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+
+export interface AnnouncementPublic {
+  id: number;
+  text: string;
 }
 
 export interface EveningState {
@@ -260,5 +307,23 @@ export const api = {
   },
   getNextUp(): Promise<NextUp | null> {
     return request<NextUp | null>("GET", "/api/remote/queue/next");
+  },
+  listAnnouncements(): Promise<Announcement[]> {
+    return request<Announcement[]>("GET", "/api/admin/announcements");
+  },
+  createAnnouncement(payload: AnnouncementCreate): Promise<Announcement> {
+    return request<Announcement>("POST", "/api/admin/announcements", payload);
+  },
+  updateAnnouncement(id: number, payload: AnnouncementUpdate): Promise<Announcement> {
+    return request<Announcement>("PUT", `/api/admin/announcements/${id}`, payload);
+  },
+  deleteAnnouncement(id: number): Promise<void> {
+    return request<void>("DELETE", `/api/admin/announcements/${id}`);
+  },
+  getDisplaySettings(): Promise<DisplaySettings> {
+    return request<DisplaySettings>("GET", "/api/remote/display-settings");
+  },
+  getActiveAnnouncements(): Promise<AnnouncementPublic[]> {
+    return request<AnnouncementPublic[]>("GET", "/api/remote/announcements");
   },
 };

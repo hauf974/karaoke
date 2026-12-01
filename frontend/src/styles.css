@@ -441,6 +441,73 @@ body.screen-mode {
   font-weight: 700;
 }
 
+/* Bandeau d'annonces (section 7) : façon bandeau d'une chaîne d'information
+   en continu. Position fixe en haut, indépendante de l'empilement du reste
+   de l'écran (`.screen` pousse tout vers le bas). Comme pour le fond animé,
+   seul `transform` est animé : aucune repeinture plein écran sur le PC du
+   kiosque qui alimente sept ou huit écrans. */
+.screen-top-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  overflow: hidden;
+  padding: 0.6rem 0;
+  background: rgba(36, 27, 58, 0.82);
+}
+
+.screen-top-banner__text {
+  margin: 0;
+  width: max-content;
+  padding-left: 100vw;
+  color: #fff4e0;
+  font-size: clamp(1rem, 2vw, 1.4rem);
+  font-weight: 700;
+  white-space: nowrap;
+  will-change: transform;
+  animation: screen-top-banner-scroll 16s linear;
+}
+
+@keyframes screen-top-banner-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-top-banner__text {
+    animation: none;
+    padding-left: 0;
+  }
+}
+
+.screen-waiting {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.screen-waiting__next {
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  font-weight: 800;
+  margin: 0;
+}
+
+.screen-waiting__countdown {
+  font-size: clamp(3rem, 8vw, 6rem);
+  font-weight: 800;
+  margin: 0;
+}
+
 .lyrics {
   position: relative;
   z-index: 1;
