@@ -3,7 +3,7 @@ import unicodedata
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Float, String
+from sqlalchemy import Float, String, text
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .base import Base, UTCDateTime, string_enum, utcnow
@@ -44,6 +44,9 @@ class Track(Base):
     vocal_path: Mapped[str] = mapped_column(String(512))
     instrumental_path: Mapped[str] = mapped_column(String(512))
     lyrics_path: Mapped[str | None] = mapped_column(String(512), default=None)
+    # Correction manuelle de synchronisation : les paroles de LRCLIB sont calées
+    # sur l'édition commerciale du morceau, pas sur le rip YouTube importé.
+    lyrics_offset_ms: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     status: Mapped[TrackStatus] = mapped_column(string_enum(TrackStatus))
     source: Mapped[TrackSource] = mapped_column(string_enum(TrackSource))
     created_at: Mapped[datetime] = mapped_column(

@@ -53,6 +53,7 @@ _SCHEMA_MIGRATIONS: dict[str, tuple[tuple[str, str, str | None], ...]] = {
     "tracks": (
         ("artist_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_artist_folded"),
         ("title_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_title_folded"),
+        ("lyrics_offset_ms", "INTEGER NOT NULL DEFAULT 0", None),
     ),
 }
 

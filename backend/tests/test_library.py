@@ -117,6 +117,92 @@ class TestDetail:
         assert admin.get("/api/library/tracks/999").status_code == 404
 
 
+class TestAudio:
+    def test_vocal_and_instrumental_are_served(self, admin, make_track):
+        track = make_track(
+            "Artiste", "Titre", vocal_bytes=b"contenu-voix", instrumental_bytes=b"contenu-instru"
+        )
+        vocal = admin.get(f"/api/library/tracks/{track.id}/audio/vocal")
+        assert vocal.status_code == 200
+        assert vocal.content == b"contenu-voix"
+        assert vocal.headers["content-type"] == "audio/ogg; codecs=opus"
+
+        instrumental = admin.get(f"/api/library/tracks/{track.id}/audio/instrumental")
+        assert instrumental.content == b"contenu-instru"
+
+    def test_range_request_returns_partial_content(self, admin, make_track):
+        track = make_track("Artiste", "Titre", vocal_bytes=b"0123456789")
+        response = admin.get(
+            f"/api/library/tracks/{track.id}/audio/vocal", headers={"Range": "bytes=2-5"}
+        )
+        assert response.status_code == 206
+        assert response.content == b"2345"
+        assert response.headers["content-range"] == "bytes 2-5/10"
+
+    def test_unknown_track_is_404(self, admin):
+        assert admin.get("/api/library/tracks/999/audio/vocal").status_code == 404
+
+    def test_missing_file_on_disk_is_404(self, admin, make_track, settings):
+        track = make_track("Artiste", "Titre")
+        (settings.library_dir / track.vocal_path).unlink()
+        assert admin.get(f"/api/library/tracks/{track.id}/audio/vocal").status_code == 404
+
+    def test_invalid_kind_is_422(self, admin, make_track):
+        track = make_track("Artiste", "Titre")
+        assert admin.get(f"/api/library/tracks/{track.id}/audio/basse").status_code == 422
+
+    def test_anonymous_is_rejected(self, client, make_track):
+        track = make_track("Artiste", "Titre")
+        assert client.get(f"/api/library/tracks/{track.id}/audio/vocal").status_code == 401
+
+
+class TestLyricsRoute:
+    def test_returns_parsed_lines_and_offset(self, admin, make_track):
+        track = make_track(
+            "Artiste", "Titre",
+            lyrics_bytes="[00:01.00]Premier\n[00:02.00]Second\n".encode("utf-8"),
+        )
+        response = admin.get(f"/api/library/tracks/{track.id}/lyrics")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["offset_ms"] == 0
+        assert body["lines"] == [
+            {"time": 1.0, "text": "Premier"},
+            {"time": 2.0, "text": "Second"},
+        ]
+
+    def test_track_without_lyrics_is_404(self, admin, make_track):
+        track = make_track("Artiste", "Titre", lyrics_bytes=None, status=TrackStatus.LYRICS_MISSING)
+        assert admin.get(f"/api/library/tracks/{track.id}/lyrics").status_code == 404
+
+    def test_missing_file_on_disk_is_404(self, admin, make_track, settings):
+        track = make_track("Artiste", "Titre")
+        (settings.library_dir / track.lyrics_path).unlink()
+        assert admin.get(f"/api/library/tracks/{track.id}/lyrics").status_code == 404
+
+    def test_unknown_track_is_404(self, admin):
+        assert admin.get("/api/library/tracks/999/lyrics").status_code == 404
+
+
+class TestLyricsOffset:
+    def test_updates_and_is_reflected_in_lyrics_response(self, admin, make_track):
+        track = make_track("Artiste", "Titre")
+        response = admin.put(f"/api/library/tracks/{track.id}/lyrics-offset", json={"offset_ms": 250})
+        assert response.status_code == 200
+
+        lyrics = admin.get(f"/api/library/tracks/{track.id}/lyrics").json()
+        assert lyrics["offset_ms"] == 250
+
+    def test_out_of_bounds_is_rejected(self, admin, make_track):
+        track = make_track("Artiste", "Titre")
+        url = f"/api/library/tracks/{track.id}/lyrics-offset"
+        assert admin.put(url, json={"offset_ms": 20000}).status_code == 422
+        assert admin.put(url, json={"offset_ms": -20000}).status_code == 422
+
+    def test_unknown_track_is_404(self, admin):
+        assert admin.put("/api/library/tracks/999/lyrics-offset", json={"offset_ms": 0}).status_code == 404
+
+
 class TestSchemaMigration:
     def test_backfills_missing_folded_columns_idempotently(self, client):
         engine = client.app.state.engine
