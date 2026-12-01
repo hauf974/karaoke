@@ -167,6 +167,73 @@ td.reference {
   word-break: break-word;
 }
 
+.library-search {
+  margin-top: 1.5rem;
+}
+
+.library-search input[type="search"] {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  margin-top: 0.3rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+.library-search__results {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.library-search__results li {
+  margin-bottom: 0.4rem;
+}
+
+.library-search__results button {
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #15151f;
+  color: inherit;
+  cursor: pointer;
+}
+
+.playback-controls {
+  margin-top: 1.5rem;
+}
+
+.playback-controls .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.playback-controls label {
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.playback-controls input[type="range"] {
+  width: 100%;
+  margin-top: 0.3rem;
+}
+
+.playback-controls__beta {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #333345;
+}
+
 /* Écran de lecture (/screen) : neutralise le centrage global de `body`,
    sans toucher /admin ni /remote. */
 body.screen-mode {

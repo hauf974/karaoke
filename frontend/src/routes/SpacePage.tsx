@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { Space, api } from "../api";
+import { Space, TrackSummary, api } from "../api";
+import { LibrarySearch } from "../components/LibrarySearch";
 import { LoginGate } from "../components/LoginGate";
+import { PlaybackControls } from "../components/PlaybackControls";
+import { usePlayback } from "../player/usePlayback";
 import { AgentsSection } from "./AgentsSection";
+import { AudioEffectsSection } from "./AudioEffectsSection";
 import { RequestsSection } from "./RequestsSection";
 
 interface Props {
@@ -46,13 +50,36 @@ function Connected({
         <>
           <RequestsSection />
           <AgentsSection />
+          <AudioEffectsSection />
         </>
       ) : (
-        <p>Les fonctionnalités de la télécommande viennent dans les jalons suivants.</p>
+        <RemoteConsole />
       )}
       <button type="button" onClick={logout} disabled={busy}>
         {busy ? "Déconnexion…" : "Se déconnecter"}
       </button>
     </div>
+  );
+}
+
+function RemoteConsole() {
+  const { state, send } = usePlayback();
+  const [selected, setSelected] = useState<TrackSummary | null>(null);
+
+  const select = (track: TrackSummary) => {
+    setSelected(track);
+    send({ type: "load", track_id: track.id });
+  };
+
+  return (
+    <>
+      <LibrarySearch onSelect={select} />
+      {selected && (
+        <p className="hint">
+          En cours : {selected.artist} — {selected.title}
+        </p>
+      )}
+      <PlaybackControls state={state} send={send} trackId={state?.track_id ?? selected?.id ?? null} />
+    </>
   );
 }
