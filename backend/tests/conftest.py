@@ -18,6 +18,7 @@ def settings(tmp_path: Path) -> Settings:
         admin_password_hash=hash_password(ADMIN_PASSWORD),
         remote_password_hash=hash_password(REMOTE_PASSWORD),
         data_dir=tmp_path / "data",
+        library_dir=tmp_path / "library",
         static_dir=tmp_path / "static",
     )
 

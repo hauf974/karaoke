@@ -1,0 +1,133 @@
+from pathlib import Path
+
+import pytest
+from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
+
+from app.db import create_db_engine, create_session_factory, initialise_schema
+from app.models import (
+    ImportJob,
+    ImportStatus,
+    KeyValue,
+    Track,
+    TrackSource,
+    TrackStatus,
+)
+
+
+@pytest.fixture
+def session():
+    engine = create_db_engine("sqlite:///:memory:")
+    initialise_schema(engine)
+    with create_session_factory(engine)() as db_session:
+        yield db_session
+    engine.dispose()
+
+
+def make_track(**overrides) -> Track:
+    values = dict(
+        artist="Artiste",
+        title="Titre",
+        duration_seconds=181.5,
+        vocal_path="artiste/titre/vocal.opus",
+        instrumental_path="artiste/titre/instrumental.opus",
+        status=TrackStatus.READY,
+        source=TrackSource.SERVER_PIPELINE,
+    )
+    values.update(overrides)
+    return Track(**values)
+
+
+def test_schema_creates_the_three_tables(session):
+    names = set(inspect(session.get_bind()).get_table_names())
+    assert {"import_jobs", "tracks", "settings"} <= names
+
+
+def test_track_roundtrip(session):
+    session.add(make_track(lyrics_path="artiste/titre/lyrics.lrc"))
+    session.commit()
+
+    track = session.scalars(select(Track)).one()
+    assert track.id == 1
+    assert track.duration_seconds == 181.5
+    assert track.lyrics_path == "artiste/titre/lyrics.lrc"
+    assert track.status is TrackStatus.READY
+    assert track.source is TrackSource.SERVER_PIPELINE
+    assert track.created_at is not None
+
+
+def test_track_lyrics_path_is_optional(session):
+    session.add(make_track(status=TrackStatus.LYRICS_MISSING))
+    session.commit()
+    assert session.scalars(select(Track)).one().lyrics_path is None
+
+
+def test_import_job_defaults_to_pending(session):
+    session.add(ImportJob(youtube_url="https://www.youtube.com/watch?v=abc"))
+    session.commit()
+
+    job = session.scalars(select(ImportJob)).one()
+    assert job.status is ImportStatus.PENDING
+    assert job.artist is None
+    assert job.track_id is None
+    assert job.created_at is not None
+
+
+def test_import_job_links_to_track(session):
+    track = make_track()
+    session.add(track)
+    session.flush()
+    session.add(
+        ImportJob(
+            artist="Artiste",
+            title="Titre",
+            status=ImportStatus.DONE,
+            track_id=track.id,
+        )
+    )
+    session.commit()
+
+    assert session.scalars(select(ImportJob)).one().track_id == track.id
+
+
+def test_import_job_rejects_unknown_track(session):
+    session.add(ImportJob(artist="A", title="T", track_id=999))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_stored_enum_values_are_the_documented_strings(session):
+    session.add(ImportJob(artist="A", title="T", status=ImportStatus.LYRICS_MISSING))
+    session.commit()
+    raw = session.execute(text("SELECT status FROM import_jobs")).scalar_one()
+    assert raw == "lyrics_missing"
+
+
+def test_key_value_roundtrip(session):
+    session.add(KeyValue(key="processing_location", value="server"))
+    session.commit()
+    assert session.get(KeyValue, "processing_location").value == "server"
+
+
+def test_file_database_uses_wal_and_foreign_keys(tmp_path: Path):
+    engine = create_db_engine(tmp_path / "data" / "karaoke.sqlite")
+    initialise_schema(engine)
+    with engine.connect() as connection:
+        assert connection.execute(text("PRAGMA journal_mode")).scalar_one() == "wal"
+        assert connection.execute(text("PRAGMA synchronous")).scalar_one() == 1
+        assert connection.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
+    engine.dispose()
+
+
+def test_app_startup_creates_the_tables(client):
+    names = set(inspect(client.app.state.engine).get_table_names())
+    assert {"import_jobs", "tracks", "settings"} <= names
+
+
+def test_datetimes_come_back_as_utc(session):
+    session.add(ImportJob(artist="A", title="T"))
+    session.commit()
+    session.expire_all()
+    job = session.scalars(select(ImportJob)).one()
+    assert job.created_at.utcoffset().total_seconds() == 0
+    assert job.updated_at.utcoffset().total_seconds() == 0

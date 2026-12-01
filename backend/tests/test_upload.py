@@ -1,0 +1,200 @@
+import io
+import json
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Track, TrackSource, TrackStatus
+from tests.conftest import ADMIN_PASSWORD
+
+METADATA = {
+    "artist": "Édith Piaf",
+    "title": "La Vie en rose",
+    "duration_seconds": 3.0,
+    "source": "local_bundle",
+}
+
+
+def make_opus(path: Path, seconds: float = 3.0) -> bytes:
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+         "-c:a", "libopus", "-b:a", "96k", str(path)],
+        check=True,
+    )
+    return path.read_bytes()
+
+
+@pytest.fixture(scope="module")
+def opus_bytes(tmp_path_factory) -> bytes:
+    return make_opus(tmp_path_factory.mktemp("opus") / "tone.opus")
+
+
+def make_bundle(opus_bytes, metadata=METADATA, lyrics=True, extra=None, omit=()) -> bytes:
+    files = {
+        "vocal.opus": opus_bytes,
+        "instrumental.opus": opus_bytes,
+        "metadata.json": json.dumps(metadata).encode(),
+    }
+    if lyrics:
+        files["lyrics.lrc"] = b"[00:01.00] Ligne"
+    files.update(extra or {})
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in files.items():
+            if name not in omit:
+                archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def admin(client):
+    client.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
+    return client
+
+
+def upload(client, content: bytes, field="bundle"):
+    return client.post(
+        "/api/admin/library/upload", files={field: ("bundle.zip", content, "application/zip")}
+    )
+
+
+def stored_tracks(client) -> list[Track]:
+    with client.app.state.session_factory() as session:
+        return list(session.scalars(select(Track)))
+
+
+def test_valid_bundle_is_added_to_the_library(admin, settings, opus_bytes):
+    response = upload(admin, make_bundle(opus_bytes))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["artist"], body["title"]) == ("Édith Piaf", "La Vie en rose")
+    assert body["status"] == "ready"
+    assert body["source"] == "local_bundle"
+    assert body["duration_seconds"] == pytest.approx(3.0, abs=0.3)
+    assert body["vocal_path"] == "edith-piaf/la-vie-en-rose/vocal.opus"
+    assert body["lyrics_path"] == "edith-piaf/la-vie-en-rose/lyrics.lrc"
+    for relative in (body["vocal_path"], body["instrumental_path"], body["lyrics_path"]):
+        assert (settings.library_dir / relative).is_file()
+    assert not (settings.library_dir / "edith-piaf/la-vie-en-rose/metadata.json").exists()
+    assert [t.id for t in stored_tracks(admin)] == [body["id"]]
+    assert [t["id"] for t in admin.get("/api/admin/library").json()] == [body["id"]]
+
+
+def test_bundle_without_lyrics_is_flagged(admin, opus_bytes):
+    response = upload(admin, make_bundle(opus_bytes, lyrics=False))
+    assert response.status_code == 201
+    assert response.json()["status"] == "lyrics_missing"
+    assert response.json()["lyrics_path"] is None
+
+
+def test_no_staging_leftovers(admin, settings, opus_bytes):
+    upload(admin, make_bundle(opus_bytes))
+    upload(admin, b"pas un zip")
+    assert sorted(p.name for p in settings.library_dir.iterdir()) == ["edith-piaf"]
+
+
+def test_corrupted_zip_is_rejected(admin, settings):
+    response = upload(admin, b"PK\x03\x04 ceci n'est pas un vrai zip")
+    assert response.status_code == 422
+    assert "zip" in response.json()["detail"]
+    assert stored_tracks(admin) == []
+
+
+def test_truncated_zip_is_rejected(admin, opus_bytes):
+    content = make_bundle(opus_bytes)
+    assert upload(admin, content[: len(content) // 2]).status_code == 422
+    assert stored_tracks(admin) == []
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {k: v for k, v in METADATA.items() if k != "artist"},
+        {k: v for k, v in METADATA.items() if k != "title"},
+        {k: v for k, v in METADATA.items() if k != "duration_seconds"},
+        {**METADATA, "artist": "  "},
+        {**METADATA, "duration_seconds": -1},
+        {**METADATA, "duration_seconds": "3"},
+        {**METADATA, "source": "server_pipeline"},
+        {k: v for k, v in METADATA.items() if k != "source"},
+    ],
+)
+def test_incomplete_metadata_is_rejected(admin, opus_bytes, metadata):
+    response = upload(admin, make_bundle(opus_bytes, metadata=metadata))
+    assert response.status_code == 422
+    assert "metadata.json" in response.json()["detail"]
+    assert stored_tracks(admin) == []
+
+
+def test_metadata_must_be_json(admin, opus_bytes):
+    content = make_bundle(opus_bytes, extra={"metadata.json": b"{pas du json"})
+    assert upload(admin, content).status_code == 422
+
+
+@pytest.mark.parametrize("missing", ["vocal.opus", "instrumental.opus", "metadata.json"])
+def test_missing_file_is_rejected(admin, opus_bytes, missing):
+    response = upload(admin, make_bundle(opus_bytes, omit=(missing,)))
+    assert response.status_code == 422
+    assert missing in response.json()["detail"]
+
+
+@pytest.mark.parametrize("name", ["../evil.opus", "/etc/passwd", "sous/dossier.opus", "notes.txt"])
+def test_unexpected_files_are_rejected(admin, settings, opus_bytes, name):
+    response = upload(admin, make_bundle(opus_bytes, extra={name: b"x"}))
+    assert response.status_code == 422
+    assert not (settings.library_dir.parent / "evil.opus").exists()
+
+
+def test_non_opus_audio_is_rejected(admin, tmp_path, opus_bytes):
+    wav = tmp_path / "tone.wav"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", "sine=duration=3", str(wav)],
+        check=True,
+    )
+    content = make_bundle(opus_bytes, extra={"vocal.opus": wav.read_bytes()})
+    response = upload(admin, content)
+    assert response.status_code == 422
+    assert "opus" in response.json()["detail"]
+
+
+def test_garbage_audio_is_rejected(admin, opus_bytes):
+    content = make_bundle(opus_bytes, extra={"instrumental.opus": b"du bruit, pas de l'audio"})
+    assert upload(admin, content).status_code == 422
+
+
+def test_announced_duration_must_match_the_audio(admin, opus_bytes):
+    response = upload(admin, make_bundle(opus_bytes, metadata={**METADATA, "duration_seconds": 60}))
+    assert response.status_code == 422
+    assert "durée" in response.json()["detail"].lower()
+    assert stored_tracks(admin) == []
+
+
+def test_stems_must_have_the_same_duration(admin, tmp_path, opus_bytes):
+    longer = make_opus(tmp_path / "long.opus", seconds=30)
+    response = upload(admin, make_bundle(opus_bytes, extra={"instrumental.opus": longer}))
+    assert response.status_code == 422
+
+
+def test_duplicate_title_is_refused_and_keeps_the_original(admin, settings, opus_bytes):
+    assert upload(admin, make_bundle(opus_bytes)).status_code == 201
+    response = upload(admin, make_bundle(opus_bytes, lyrics=False))
+    assert response.status_code == 409
+    assert len(stored_tracks(admin)) == 1
+    assert (settings.library_dir / "edith-piaf/la-vie-en-rose/lyrics.lrc").is_file()
+
+
+def test_missing_bundle_field(admin):
+    assert upload(admin, b"x", field="autre").status_code == 422
+
+
+def test_upload_registers_track_source(admin, opus_bytes):
+    upload(admin, make_bundle(opus_bytes))
+    track = stored_tracks(admin)[0]
+    assert track.source is TrackSource.LOCAL_BUNDLE
+    assert track.status is TrackStatus.READY

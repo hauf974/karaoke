@@ -82,8 +82,19 @@ Si le dépôt distant est vide, l'accès en écriture est vérifié au premier p
 ## Jalon en cours
 
 - Jalon 0 (socle) : fusionné dans `main`.
-- Jalon 1 (pipeline d'import) : code livré sur la branche `jalon-1-pipeline`, non fusionné. Tests au vert (83 web, 55 worker). La démo de bout en bout n'a pas été validée sur le serveur de dev (3,8 Go de RAM : Demucs y swappe). Démo réelle à refaire sur le serveur de prod ou dans une VM pour trouver le seuil de RAM à partir duquel l'import automatique devient crédible.
+- Jalon 1 (pipeline d'import) : fusionné dans `main`. Tests au vert (83 web, 55 worker), plus les tests des outils. La démo de bout en bout n'a pas pu être validée sur le serveur de dev (3,8 Go de RAM : Demucs y swappe, pic mesuré environ 2,2 Go dans le conteneur). Une mesure complète sur une machine plus puissante reste à consigner avec `tools/measure_import.py`.
 - Jalon 2 (demandes et worker local assisté) : préparé sur la branche `jalon-2-demandes`, pour un modèle plus léger. Détails et blocs à livrer dans `TODO.md` de cette branche.
+
+### Décisions prises pendant le jalon 1
+
+- Séparation : Demucs 4.1 charge `mdx_extra_q` depuis Hugging Face (cache `/opt/hf` dans l'image, mode hors ligne à l'exécution). Le modèle quantisé exige `diffq`.
+- Prise d'une tâche par le worker : un seul `UPDATE ... RETURNING` atomique, au lieu de `BEGIN IMMEDIATE`. Au démarrage, les jobs `running` repassent en `pending`.
+- Un import dont les paroles sont absentes ou non synchronisées donne un job et une piste en statut `lyrics_missing` (pas une erreur).
+- Dates : stockées en UTC et toujours restituées avec fuseau (type `UTCDateTime`).
+- Envoi de bundle : `ffprobe` est installé dans l'image web pour valider codec et durée. Un titre déjà présent est refusé (409), le remplacement revient à l'administrateur (jalon 5).
+- Mesure : `tools/measure_import.py` échantillonne la mémoire avec `docker stats` (pas de lecture de `/proc`).
+- Un 403 YouTube transitoire a été vu une fois, sans nouvelle tentative automatique.
+- Les paroles brutes (`lyrics.txt`) ne sont pas envoyées par `tools/local_import.py`.
 
 ### Décision structurante prise le 1er décembre 2026
 

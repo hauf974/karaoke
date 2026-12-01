@@ -1,0 +1,8 @@
+# Mêmes dépendances que le worker (torch CPU à installer avant, voir local_import.py).
+sqlalchemy>=2.0
+pydantic-settings>=2.6
+yt-dlp
+demucs
+diffq
+numpy
+requests

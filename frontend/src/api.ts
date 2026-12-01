@@ -4,6 +4,26 @@ export interface Me {
   role: Space;
 }
 
+export type ImportStatus = "pending" | "running" | "done" | "error" | "lyrics_missing";
+
+export interface ImportJob {
+  id: number;
+  youtube_url: string | null;
+  artist: string | null;
+  title: string | null;
+  status: ImportStatus;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  track_id: number | null;
+}
+
+export interface ImportRequest {
+  youtube_url?: string;
+  artist?: string;
+  title?: string;
+}
+
 async function request<T>(
   method: "GET" | "POST",
   path: string,
@@ -40,5 +60,11 @@ export const api = {
   },
   logout(space: Space): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>("POST", `/api/${space}/logout`);
+  },
+  listImports(): Promise<ImportJob[]> {
+    return request<ImportJob[]>("GET", "/api/admin/imports?limit=30");
+  },
+  createImport(payload: ImportRequest): Promise<ImportJob> {
+    return request<ImportJob>("POST", "/api/admin/imports", payload);
   },
 };
