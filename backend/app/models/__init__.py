@@ -4,17 +4,23 @@
 # donc jamais importer autre chose que SQLAlchemy et la bibliothèque standard.
 from .agents import LocalAgent
 from .base import Base
+from .evening import Evening, EveningStatus, QueueEntry, QueueStatus, Singer
 from .imports import ImportChannel, ImportJob, ImportStatus
 from .settings import KeyValue
 from .tracks import Track, TrackSource, TrackStatus
 
 __all__ = [
     "Base",
+    "Evening",
+    "EveningStatus",
     "ImportChannel",
     "ImportJob",
     "ImportStatus",
     "KeyValue",
     "LocalAgent",
+    "QueueEntry",
+    "QueueStatus",
+    "Singer",
     "Track",
     "TrackSource",
     "TrackStatus",

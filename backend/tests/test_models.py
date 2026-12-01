@@ -12,11 +12,16 @@ from app.db import (
     initialise_schema,
 )
 from app.models import (
+    Evening,
+    EveningStatus,
     ImportChannel,
     ImportJob,
     ImportStatus,
     KeyValue,
     LocalAgent,
+    QueueEntry,
+    QueueStatus,
+    Singer,
     Track,
     TrackSource,
     TrackStatus,
@@ -229,6 +234,113 @@ def test_migrations_upgrade_a_jalon_1_database(tmp_path: Path):
             None,
         )
     engine.dispose()
+
+
+def test_schema_creates_the_evening_tables(session):
+    names = set(inspect(session.get_bind()).get_table_names())
+    assert {"evenings", "singers", "queue_entries"} <= names
+
+
+def test_evening_defaults_to_open_without_end_time(session):
+    session.add(Evening(session_code="ABCD1234"))
+    session.commit()
+
+    evening = session.scalars(select(Evening)).one()
+    assert evening.status is EveningStatus.OPEN
+    assert evening.closed_at is None
+    assert evening.end_time is None
+    assert evening.stop_after_current is False
+    assert evening.opened_at is not None
+
+
+def test_evening_session_code_is_unique(session):
+    session.add(Evening(session_code="ABCD1234"))
+    session.commit()
+    session.add(Evening(session_code="ABCD1234", status=EveningStatus.CLOSED))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_singer_belongs_to_an_evening(session):
+    evening = Evening(session_code="ABCD1234")
+    session.add(evening)
+    session.flush()
+    session.add(Singer(evening_id=evening.id, name="Kevin"))
+    session.commit()
+
+    singer = session.scalars(select(Singer)).one()
+    assert singer.name == "Kevin"
+    assert singer.evening_id == evening.id
+    assert singer.created_at is not None
+
+
+def test_singer_rejects_unknown_evening(session):
+    session.add(Singer(evening_id=999, name="Kevin"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_queue_entry_roundtrip_defaults_to_waiting(session):
+    evening = Evening(session_code="ABCD1234")
+    session.add(evening)
+    session.flush()
+    singer = Singer(evening_id=evening.id, name="Kevin")
+    session.add(singer)
+    track = make_track()
+    session.add(track)
+    session.flush()
+
+    session.add(QueueEntry(evening_id=evening.id, track_id=track.id, singer_id=singer.id))
+    session.commit()
+
+    entry = session.scalars(select(QueueEntry)).one()
+    assert entry.status is QueueStatus.WAITING
+    assert entry.manual_position is None
+    assert entry.played_at is None
+    assert entry.done_at is None
+    assert entry.requested_at is not None
+    assert entry.waiting_since is not None
+    raw = session.execute(text("SELECT status FROM queue_entries")).scalar_one()
+    assert raw == "waiting"
+
+
+def test_queue_entry_rejects_unknown_track(session):
+    evening = Evening(session_code="ABCD1234")
+    session.add(evening)
+    session.flush()
+    singer = Singer(evening_id=evening.id, name="Kevin")
+    session.add(singer)
+    session.flush()
+
+    session.add(QueueEntry(evening_id=evening.id, track_id=999, singer_id=singer.id))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_queue_entry_can_be_pinned_and_held(session):
+    evening = Evening(session_code="ABCD1234")
+    session.add(evening)
+    session.flush()
+    singer = Singer(evening_id=evening.id, name="Kevin")
+    session.add(singer)
+    track = make_track()
+    session.add(track)
+    session.flush()
+
+    session.add(
+        QueueEntry(
+            evening_id=evening.id,
+            track_id=track.id,
+            singer_id=singer.id,
+            status=QueueStatus.ON_HOLD,
+            manual_position=0,
+        )
+    )
+    session.commit()
+
+    entry = session.scalars(select(QueueEntry)).one()
+    assert entry.status is QueueStatus.ON_HOLD
+    assert entry.manual_position == 0
 
 
 def test_migrations_are_idempotent(tmp_path: Path):
