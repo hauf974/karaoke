@@ -8,6 +8,7 @@ import { audiblePosition } from "../player/timebase";
 import { usePlayback } from "../player/usePlayback";
 
 const EMPTY_VIEW: LyricsView = { previous: null, current: null, next: null, fill: 0 };
+const TONE_PROCESSOR_URL = "/assets/soundtouch-processor.js?v=2.1.1";
 
 export function ScreenPage() {
   return (
@@ -86,19 +87,32 @@ function Screen() {
     }
   }, [state?.track_id]);
 
-  // Lecture, pause et volume de la voix suivent l'état partagé.
+  // Charge l'étage de tonalité (bêta) seulement si l'administration l'active.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !state?.audio_effects_enabled) {
+      return;
+    }
+    engine.enableEffects(TONE_PROCESSOR_URL).catch((error: unknown) => {
+      console.error("Étage de tonalité indisponible, lecture sans effet", error);
+    });
+  }, [started, state?.audio_effects_enabled]);
+
+  // Lecture, pause, volume de la voix, tonalité et vitesse suivent l'état partagé.
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine || !state || !trackMeta) {
       return;
     }
     engine.setVocalVolume(state.vocal_volume);
+    engine.setSpeed(state.speed);
+    engine.setSemitones(state.semitones);
     if (state.playing && !engine.isPlaying) {
       engine.play();
     } else if (!state.playing && engine.isPlaying) {
       void engine.pause();
     }
-  }, [state?.playing, state?.vocal_volume, trackMeta]);
+  }, [state?.playing, state?.vocal_volume, state?.speed, state?.semitones, trackMeta]);
 
   // Boucle d'affichage des paroles : jamais sur performance.now(), toujours
   // sur l'horloge du contexte audio (seule source de vérité de la position).

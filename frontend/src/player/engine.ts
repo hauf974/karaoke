@@ -1,4 +1,5 @@
-import { quantizeSpeed } from "./pitch";
+import { SoundTouchNode } from "@soundtouchjs/audio-worklet";
+import { clampSemitones, quantizeSpeed } from "./pitch";
 import { createTimebase, positionAt, rebase, type Timebase } from "./timebase";
 import type { TrackBytes } from "./preload";
 
@@ -6,9 +7,15 @@ const FADE_SECONDS = 0.02;
 
 /**
  * Moteur de lecture : mixe la voix et l'instrumental, applique le volume de la
- * voix et la vitesse. Pas de traitement de tonalité ici : c'est l'extension du
- * bloc H (bêta), qui s'insère entre `masterGain` et `ctx.destination` quand le
- * réglage d'administration l'active.
+ * voix et la vitesse. L'étage de tonalité (bêta, bloc H) est optionnel : il ne
+ * se charge que si `enableEffects` est appelé, et reste alors branché en
+ * permanence tant que l'option est active, sans contournement automatique en
+ * réglage neutre. C'est une simplification assumée par rapport au plan
+ * initial (le contournement dynamique, pour éviter le coût processeur du
+ * traitement même à zéro demi-ton, demanderait une bascule de graphe en
+ * direct avec fondus des deux côtés) : acceptable puisque l'option est
+ * désactivée par défaut et que l'administrateur qui l'active a déjà accepté
+ * le compromis.
  *
  * Toute la logique de décision (bornes, arithmétique de position) vit dans
  * `pitch.ts` et `timebase.ts` : ce fichier ne fait qu'appeler l'API Web Audio.
@@ -24,8 +31,12 @@ export class PlayerEngine {
   private vocalSource: AudioBufferSourceNode | null = null;
   private instrumentalSource: AudioBufferSourceNode | null = null;
 
+  private toneNode: SoundTouchNode | null = null;
+  private enablingEffects: Promise<void> | null = null;
+
   private timebase: Timebase;
   private speed = 1.0;
+  private semitones = 0;
   private playing = false;
 
   constructor(audioContext: AudioContext) {
@@ -47,6 +58,36 @@ export class PlayerEngine {
         void this.ctx.resume();
       }
     });
+  }
+
+  /** Charge et insère l'étage de tonalité (bêta). Sans effet si déjà actif ;
+   * les appels concurrents partagent le même chargement. */
+  async enableEffects(processorUrl: string): Promise<void> {
+    if (this.toneNode) {
+      return;
+    }
+    if (!this.enablingEffects) {
+      this.enablingEffects = this.insertToneNode(processorUrl);
+    }
+    return this.enablingEffects;
+  }
+
+  private async insertToneNode(processorUrl: string): Promise<void> {
+    await SoundTouchNode.register(this.ctx, processorUrl);
+    const node = new SoundTouchNode({ context: this.ctx });
+    const at = this.ctx.currentTime;
+    node.playbackRate.setValueAtTime(this.speed, at);
+    node.pitchSemitones.setValueAtTime(this.semitones, at);
+    this.masterGain.disconnect();
+    this.masterGain.connect(node);
+    node.connect(this.ctx.destination);
+    this.toneNode = node;
+  }
+
+  /** Dernières métriques du processeur de tonalité (sous-alimentation, etc.),
+   * pour le panneau de diagnostic. `null` si l'étage n'est pas actif. */
+  get toneMetrics() {
+    return this.toneNode?.metrics ?? null;
   }
 
   get audioContext(): AudioContext {
@@ -104,6 +145,9 @@ export class PlayerEngine {
 
   setSpeed(speed: number): void {
     const quantized = quantizeSpeed(speed);
+    if (quantized === this.speed) {
+      return;
+    }
     const at = this.ctx.currentTime + 0.03;
     this.timebase = rebase(this.timebase, this.ctx.currentTime, quantized);
     this.speed = quantized;
@@ -114,11 +158,26 @@ export class PlayerEngine {
       source.playbackRate.cancelScheduledValues(at);
       source.playbackRate.setValueAtTime(quantized, at);
     }
+    // Même vitesse côté étage de tonalité : c'est lui qui compense le
+    // décalage de hauteur parasite introduit par `playbackRate`.
+    this.toneNode?.playbackRate.cancelScheduledValues(at);
+    this.toneNode?.playbackRate.setValueAtTime(quantized, at);
+  }
+
+  /** Tonalité en demi-tons (bêta). Sans effet si l'étage n'est pas chargé. */
+  setSemitones(semitones: number): void {
+    const clamped = clampSemitones(semitones);
+    if (clamped === this.semitones) {
+      return;
+    }
+    this.semitones = clamped;
+    this.toneNode?.pitchSemitones.setValueAtTime(clamped, this.ctx.currentTime);
   }
 
   dispose(): void {
     this.vocalSource?.disconnect();
     this.instrumentalSource?.disconnect();
+    this.toneNode?.disconnect();
   }
 
   private startSources(offsetSeconds: number): void {

@@ -45,6 +45,10 @@ coverage/
 logs/
 *.log
 
+# Worklet audio recopié depuis node_modules avant dev/build (voir
+# frontend/scripts/copy-worklet.mjs) : ne pas suivre une dépendance recopiée.
+frontend/public/assets/soundtouch-processor.js
+
 # Éditeurs et système
 .idea/
 .vscode/
