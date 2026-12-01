@@ -1,0 +1,265 @@
+from datetime import timedelta
+
+import pytest
+
+from app.db import create_db_engine, create_session_factory, initialise_schema
+from app.models import Evening, EveningStatus, QueueStatus, Track, TrackSource, TrackStatus
+from app.models.base import utcnow
+from app.queue import (
+    DuplicateTrackError,
+    QueueLimitError,
+    add_to_queue,
+    build_order,
+    get_or_create_singer,
+    hold,
+    mark_done,
+    mark_playing,
+    ordered_queue,
+    pick_next,
+    pin,
+    postpone,
+    remove,
+    resume,
+    songs_sung_counts,
+    unpin,
+)
+
+
+@pytest.fixture
+def session():
+    engine = create_db_engine("sqlite:///:memory:")
+    initialise_schema(engine)
+    with create_session_factory(engine)() as db_session:
+        yield db_session
+    engine.dispose()
+
+
+def make_track(session, **overrides) -> Track:
+    values = dict(
+        artist="Artiste",
+        title="Titre",
+        duration_seconds=180.0,
+        vocal_path="a/vocal.opus",
+        instrumental_path="a/instrumental.opus",
+        status=TrackStatus.READY,
+        source=TrackSource.SERVER_PIPELINE,
+    )
+    values.update(overrides)
+    track = Track(**values)
+    session.add(track)
+    session.flush()
+    return track
+
+
+def make_evening(session) -> Evening:
+    evening = Evening(session_code="ABCD1234", status=EveningStatus.OPEN)
+    session.add(evening)
+    session.flush()
+    return evening
+
+
+def test_get_or_create_singer_reuses_existing_name(session):
+    evening = make_evening(session)
+    first = get_or_create_singer(session, evening, "Kevin")
+    second = get_or_create_singer(session, evening, "Kevin")
+    assert first.id == second.id
+
+
+def test_get_or_create_singer_strips_whitespace(session):
+    evening = make_evening(session)
+    first = get_or_create_singer(session, evening, "Kevin")
+    second = get_or_create_singer(session, evening, "  Kevin  ")
+    assert first.id == second.id
+
+
+def test_add_to_queue_creates_waiting_entry(session):
+    evening = make_evening(session)
+    track = make_track(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+
+    entry = add_to_queue(session, evening, track_id=track.id, singer=singer)
+
+    assert entry.status is QueueStatus.WAITING
+    assert entry.manual_position is None
+    assert entry.waiting_since == entry.requested_at
+
+
+def test_add_to_queue_rejects_duplicate_track_already_waiting(session):
+    evening = make_evening(session)
+    track = make_track(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    add_to_queue(session, evening, track_id=track.id, singer=singer)
+
+    other_singer = get_or_create_singer(session, evening, "Julie")
+    with pytest.raises(DuplicateTrackError):
+        add_to_queue(session, evening, track_id=track.id, singer=other_singer)
+
+
+def test_add_to_queue_rejects_duplicate_track_already_sung(session):
+    evening = make_evening(session)
+    track = make_track(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=track.id, singer=singer)
+    mark_playing(entry)
+    mark_done(entry)
+
+    with pytest.raises(DuplicateTrackError):
+        add_to_queue(session, evening, track_id=track.id, singer=singer)
+
+
+def test_add_to_queue_allows_same_track_after_removal(session):
+    evening = make_evening(session)
+    track = make_track(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=track.id, singer=singer)
+    remove(entry)
+    session.flush()
+
+    second = add_to_queue(session, evening, track_id=track.id, singer=singer)
+    assert second.id != entry.id
+
+
+def test_add_to_queue_enforces_limit_per_singer(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    for _ in range(3):
+        add_to_queue(
+            session, evening, track_id=make_track(session).id, singer=singer, limit=3
+        )
+
+    with pytest.raises(QueueLimitError):
+        add_to_queue(
+            session, evening, track_id=make_track(session).id, singer=singer, limit=3
+        )
+
+
+def test_add_to_queue_on_hold_entries_count_toward_limit(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=singer, limit=1
+    )
+    hold(entry)
+    session.flush()
+
+    with pytest.raises(QueueLimitError):
+        add_to_queue(
+            session, evening, track_id=make_track(session).id, singer=singer, limit=1
+        )
+
+
+def test_build_order_prioritizes_never_sung_over_sung(session):
+    evening = make_evening(session)
+    veteran = get_or_create_singer(session, evening, "Veteran")
+    newcomer = get_or_create_singer(session, evening, "Nouveau")
+
+    veteran_entry = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=veteran
+    )
+    mark_playing(veteran_entry)
+    mark_done(veteran_entry)
+
+    veteran_next = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=veteran
+    )
+    newcomer_entry = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=newcomer
+    )
+
+    order = ordered_queue(session, evening)
+    assert order == [newcomer_entry, veteran_next]
+
+
+def test_build_order_breaks_ties_by_waiting_time(session):
+    evening = make_evening(session)
+    first_singer = get_or_create_singer(session, evening, "Premier")
+    second_singer = get_or_create_singer(session, evening, "Second")
+
+    first_entry = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=first_singer
+    )
+    first_entry.waiting_since = utcnow() - timedelta(minutes=5)
+    second_entry = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=second_singer
+    )
+
+    order = ordered_queue(session, evening)
+    assert order == [first_entry, second_entry]
+
+
+def test_build_order_keeps_pinned_entry_in_place():
+    class Fake:
+        def __init__(self, singer_id, waiting_since, manual_position=None):
+            self.singer_id = singer_id
+            self.waiting_since = waiting_since
+            self.manual_position = manual_position
+
+    now = utcnow()
+    a = Fake(1, now)
+    b = Fake(2, now + timedelta(seconds=1))
+    c = Fake(3, now + timedelta(seconds=2), manual_position=0)
+
+    order = build_order([a, b, c], {})
+    assert order == [c, a, b]
+
+
+def test_pick_next_skips_on_hold_entries(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    held = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+    hold(held)
+    waiting = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+
+    assert pick_next(session, evening) == waiting
+
+
+def test_hold_and_resume_resets_waiting_since(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+    entry.waiting_since = utcnow() - timedelta(minutes=10)
+    original_waiting_since = entry.waiting_since
+
+    hold(entry)
+    assert entry.status is QueueStatus.ON_HOLD
+    assert entry.waiting_since == original_waiting_since
+
+    resume(entry)
+    assert entry.status is QueueStatus.WAITING
+    assert entry.waiting_since > original_waiting_since
+
+
+def test_postpone_resets_waiting_since_without_changing_status(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+    original_waiting_since = entry.waiting_since
+
+    postpone(entry)
+    assert entry.status is QueueStatus.WAITING
+    assert entry.waiting_since > original_waiting_since
+
+
+def test_mark_done_feeds_the_song_count_used_by_sort(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+    mark_playing(entry)
+    mark_done(entry)
+
+    assert songs_sung_counts(session, evening) == {singer.id: 1}
+    assert entry.status is QueueStatus.DONE
+    assert entry.played_at is not None
+    assert entry.done_at is not None
+
+
+def test_pin_and_unpin(session):
+    evening = make_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+
+    pin(entry, 0)
+    assert entry.manual_position == 0
+
+    unpin(entry)
+    assert entry.manual_position is None

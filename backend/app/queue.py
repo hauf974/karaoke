@@ -1,0 +1,180 @@
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .models import Evening, EveningStatus, QueueEntry, QueueStatus, Singer
+from .models.base import utcnow
+
+DEFAULT_QUEUE_LIMIT_PER_SINGER = 3
+
+# Statuts qui comptent encore comme « la chanson occupe une place » : refusés pour
+# les doublons (section 5), et pour la limite par chanteur (section 3) hors la
+# chanson en train de jouer, qui n'est plus « en attente ».
+_OCCUPIES_A_SLOT = (
+    QueueStatus.WAITING,
+    QueueStatus.ON_HOLD,
+    QueueStatus.PLAYING,
+    QueueStatus.DONE,
+)
+_COUNTS_TOWARD_LIMIT = (QueueStatus.WAITING, QueueStatus.ON_HOLD)
+_VISIBLE_IN_QUEUE = (QueueStatus.WAITING, QueueStatus.ON_HOLD)
+
+
+class DuplicateTrackError(Exception):
+    """Le titre est déjà chanté ou déjà en attente dans cette soirée."""
+
+
+class QueueLimitError(Exception):
+    """Le chanteur a déjà atteint sa limite de chansons en attente."""
+
+
+def get_open_evening(session: Session) -> Evening | None:
+    return session.scalars(
+        select(Evening).where(Evening.status == EveningStatus.OPEN)
+    ).one_or_none()
+
+
+def get_or_create_singer(session: Session, evening: Evening, name: str) -> Singer:
+    name = name.strip()
+    existing = session.scalars(
+        select(Singer).where(Singer.evening_id == evening.id, Singer.name == name)
+    ).one_or_none()
+    if existing is not None:
+        return existing
+    singer = Singer(evening_id=evening.id, name=name)
+    session.add(singer)
+    session.flush()
+    return singer
+
+
+def songs_sung_counts(session: Session, evening: Evening) -> dict[int, int]:
+    rows = session.execute(
+        select(QueueEntry.singer_id, func.count())
+        .where(QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.DONE)
+        .group_by(QueueEntry.singer_id)
+    ).all()
+    return {singer_id: count for singer_id, count in rows}
+
+
+def build_order(entries: list[QueueEntry], song_counts: dict[int, int]) -> list[QueueEntry]:
+    """Ordonne les entrées visibles de la file.
+
+    Priorité absolue aux chanteurs n'ayant jamais chanté (compteur à zéro), puis
+    rotation équitable par nombre de chansons chantées puis ancienneté d'attente
+    (section 3). Les entrées épinglées manuellement ne sont jamais réévaluées :
+    elles sont réinsérées à leur position exacte dans le résultat trié des
+    autres entrées (section 3, déplacement manuel).
+    """
+    pinned = sorted(
+        (entry for entry in entries if entry.manual_position is not None),
+        key=lambda entry: entry.manual_position,
+    )
+    floating = sorted(
+        (entry for entry in entries if entry.manual_position is None),
+        key=lambda entry: (song_counts.get(entry.singer_id, 0), entry.waiting_since),
+    )
+    result = list(floating)
+    for entry in pinned:
+        index = min(max(entry.manual_position, 0), len(result))
+        result.insert(index, entry)
+    return result
+
+
+def ordered_queue(session: Session, evening: Evening) -> list[QueueEntry]:
+    entries = session.scalars(
+        select(QueueEntry).where(
+            QueueEntry.evening_id == evening.id,
+            QueueEntry.status.in_(_VISIBLE_IN_QUEUE),
+        )
+    ).all()
+    return build_order(list(entries), songs_sung_counts(session, evening))
+
+
+def pick_next(session: Session, evening: Evening) -> QueueEntry | None:
+    for entry in ordered_queue(session, evening):
+        if entry.status == QueueStatus.WAITING:
+            return entry
+    return None
+
+
+def add_to_queue(
+    session: Session,
+    evening: Evening,
+    *,
+    track_id: int,
+    singer: Singer,
+    limit: int = DEFAULT_QUEUE_LIMIT_PER_SINGER,
+) -> QueueEntry:
+    duplicate = session.scalars(
+        select(QueueEntry).where(
+            QueueEntry.evening_id == evening.id,
+            QueueEntry.track_id == track_id,
+            QueueEntry.status.in_(_OCCUPIES_A_SLOT),
+        )
+    ).first()
+    if duplicate is not None:
+        raise DuplicateTrackError()
+
+    current = session.scalar(
+        select(func.count()).where(
+            QueueEntry.evening_id == evening.id,
+            QueueEntry.singer_id == singer.id,
+            QueueEntry.status.in_(_COUNTS_TOWARD_LIMIT),
+        )
+    )
+    if current >= limit:
+        raise QueueLimitError()
+
+    now = utcnow()
+    entry = QueueEntry(
+        evening_id=evening.id,
+        track_id=track_id,
+        singer_id=singer.id,
+        requested_at=now,
+        waiting_since=now,
+    )
+    session.add(entry)
+    session.flush()
+    return entry
+
+
+def hold(entry: QueueEntry) -> None:
+    entry.status = QueueStatus.ON_HOLD
+
+
+def resume(entry: QueueEntry) -> None:
+    """Reprise d'une entrée en attente spéciale : repart dans la rotation comme
+
+    si elle rejoignait la file à cet instant (section 8).
+    """
+    entry.status = QueueStatus.WAITING
+    entry.waiting_since = utcnow()
+
+
+def postpone(entry: QueueEntry) -> None:
+    """Chanteur absent à son tour : repart plus loin dans la rotation, sans
+
+    pénalité de nombre de chansons (section 3).
+    """
+    entry.waiting_since = utcnow()
+
+
+def remove(entry: QueueEntry) -> None:
+    entry.status = QueueStatus.REMOVED
+
+
+def pin(entry: QueueEntry, position: int) -> None:
+    entry.manual_position = max(position, 0)
+
+
+def unpin(entry: QueueEntry) -> None:
+    entry.manual_position = None
+
+
+def mark_playing(entry: QueueEntry) -> None:
+    entry.status = QueueStatus.PLAYING
+    entry.played_at = utcnow()
+
+
+def mark_done(entry: QueueEntry) -> None:
+    entry.status = QueueStatus.DONE
+    entry.done_at = utcnow()
