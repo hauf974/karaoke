@@ -1,8 +1,13 @@
-# Mêmes dépendances que le worker (torch CPU à installer avant, voir local_import.py).
+# Mêmes dépendances que le worker (torch à installer avant, CPU ou CUDA selon la
+# plateforme : voir l'en-tête de local_import.py).
 sqlalchemy>=2.0
 pydantic-settings>=2.6
 yt-dlp
 demucs
-diffq
+# diffq n'a pas de version précompilée pour Windows avec Python 3.12 : pip devrait
+# le compiler, ce qui exige les outils C++ de Visual Studio. diffq-fixed fournit le
+# même module déjà compilé ; ne sert que sous Windows, où l'agent local tourne.
+diffq; sys_platform != "win32"
+diffq-fixed==0.2.4; sys_platform == "win32"
 numpy
 requests

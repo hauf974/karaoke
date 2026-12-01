@@ -10,14 +10,36 @@ Prérequis système :
   - 4 Go de RAM libres au minimum pour la séparation Demucs (modèle mdx_extra_q)
   - Connexion internet (YouTube, LRCLIB, premier téléchargement du modèle Demucs)
 
-Installation, depuis la racine du dépôt :
+Installation, depuis la racine du dépôt, Linux ou macOS (PyTorch CPU) :
   python3.12 -m venv .venv-import && . .venv-import/bin/activate
   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
   pip install -r tools/requirements.txt
 
+Installation sous Windows avec une carte graphique NVIDIA (CUDA, nettement plus
+rapide que le CPU pour la séparation) :
+  py -3.12 -m venv .venv-import
+  .venv-import/Scripts/Activate.ps1
+  pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+  pip install -r tools/requirements.txt
+
+Sous Windows, `tools/requirements.txt` installe `diffq-fixed` à la place de `diffq`
+(même module, mais fourni précompilé : `diffq` seul exige les outils C++ de Visual
+Studio pour se compiler avec Python 3.12).
+
+Le périphérique de calcul de la séparation se choisit automatiquement (`cuda` si
+PyTorch le détecte, sinon `cpu`) ; la variable `KARAOKE_DEVICE` (`cpu` ou `cuda`)
+force la valeur si besoin. Le serveur garde PyTorch CPU dans tous les cas (image
+du worker inchangée) : cette variable ne concerne que l'exécution sur ce PC.
+
 Utilisation (le mot de passe d'administration est lu dans ADMIN_PASSWORD, jamais stocké) :
-  ADMIN_PASSWORD=... python tools/local_import.py --server https://... "https://www.youtube.com/watch?v=..."
-  ADMIN_PASSWORD=... python tools/local_import.py --server https://... --artist "Artiste" --title "Titre"
+
+  Linux ou macOS (bash) :
+    ADMIN_PASSWORD=... python tools/local_import.py --server https://... "https://www.youtube.com/watch?v=..."
+    ADMIN_PASSWORD=... python tools/local_import.py --server https://... --artist "Artiste" --title "Titre"
+
+  Windows (PowerShell, la syntaxe ci-dessus ne fonctionne pas) :
+    $env:ADMIN_PASSWORD = "..."
+    python tools/local_import.py --server https://... "https://www.youtube.com/watch?v=..."
 
 Le paquet envoyé (zip) contient vocal.opus, instrumental.opus, metadata.json et, si des
 paroles synchronisées existent, lyrics.lrc. Des paroles brutes seules ne sont pas envoyées.

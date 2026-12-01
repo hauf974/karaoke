@@ -6,10 +6,17 @@ serveur, envoie un signe de vie toutes les 10 secondes, prend les demandes en at
 par une, exécute le pipeline complet (yt-dlp, normalisation, Demucs, paroles), puis envoie
 le bundle fini à la bibliothèque du serveur.
 
-Prérequis et installation : voir l'en-tête de tools/local_import.py.
+Prérequis et installation : voir l'en-tête de tools/local_import.py (y compris
+l'installation CUDA sous Windows et la variable KARAOKE_DEVICE).
 
 Utilisation (le mot de passe d'administration est lu dans ADMIN_PASSWORD, jamais stocké) :
-  ADMIN_PASSWORD=... python tools/local_worker.py --server https://karaoke.example.org
+
+  Linux ou macOS (bash) :
+    ADMIN_PASSWORD=... python tools/local_worker.py --server https://karaoke.example.org
+
+  Windows (PowerShell, la syntaxe ci-dessus ne fonctionne pas) :
+    $env:ADMIN_PASSWORD = "..."
+    python tools/local_worker.py --server https://karaoke.example.org
 
 Ctrl+C (ou SIGTERM) demande un arrêt propre : l'étape en cours se termine, puis l'agent se
 désenregistre et la demande qu'il tenait retourne dans la file. Un second Ctrl+C arrête tout

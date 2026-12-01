@@ -3,7 +3,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from worker.pipeline.separate import encode_opus, separate
+from worker.pipeline.separate import SeparationError, encode_opus, select_device, separate
 
 
 def duration_of(path) -> float:
@@ -20,6 +20,46 @@ def codec_of(path) -> str:
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(path)],
         capture_output=True, text=True, check=True,
     ).stdout.strip()
+
+
+class TestSelectDevice:
+    def test_defaults_to_cpu_without_cuda(self, monkeypatch):
+        monkeypatch.delenv("KARAOKE_DEVICE", raising=False)
+        monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+        assert select_device() == "cpu"
+
+    def test_defaults_to_cuda_when_available(self, monkeypatch):
+        monkeypatch.delenv("KARAOKE_DEVICE", raising=False)
+        monkeypatch.setattr("torch.cuda.is_available", lambda: True)
+        assert select_device() == "cuda"
+
+    def test_auto_is_equivalent_to_no_variable(self, monkeypatch):
+        monkeypatch.setenv("KARAOKE_DEVICE", "auto")
+        monkeypatch.setattr("torch.cuda.is_available", lambda: True)
+        assert select_device() == "cuda"
+
+    def test_forces_cpu_even_if_cuda_available(self, monkeypatch):
+        monkeypatch.setenv("KARAOKE_DEVICE", "cpu")
+        monkeypatch.setattr("torch.cuda.is_available", lambda: True)
+        assert select_device() == "cpu"
+
+    def test_forces_cuda_even_if_unavailable(self, monkeypatch):
+        # Forcer est une décision explicite de l'administrateur : on ne
+        # revérifie pas la disponibilité, torch échouera avec un message
+        # clair si la machine n'a vraiment pas de carte compatible.
+        monkeypatch.setenv("KARAOKE_DEVICE", "cuda")
+        monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+        assert select_device() == "cuda"
+
+    def test_is_case_insensitive(self, monkeypatch):
+        monkeypatch.setenv("KARAOKE_DEVICE", "CUDA")
+        monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+        assert select_device() == "cuda"
+
+    def test_rejects_unknown_value(self, monkeypatch):
+        monkeypatch.setenv("KARAOKE_DEVICE", "tpu")
+        with pytest.raises(SeparationError):
+            select_device()
 
 
 def test_encode_opus_writes_a_readable_file(tmp_path):

@@ -1,4 +1,5 @@
 import logging
+import os
 import subprocess
 import time
 from dataclasses import dataclass
@@ -19,6 +20,24 @@ OPUS_BITRATE = "96k"
 
 class SeparationError(Exception):
     pass
+
+
+def select_device() -> str:
+    """Périphérique de calcul pour Demucs.
+
+    `KARAOKE_DEVICE` force la valeur (`cpu` ou `cuda`), par exemple sur le PC
+    d'administration équipé d'une carte NVIDIA, pendant que le worker du
+    serveur reste en PyTorch CPU (image inchangée). Par défaut (`auto` ou
+    absent) : `cuda` si disponible, sinon `cpu`.
+    """
+    forced = os.environ.get("KARAOKE_DEVICE", "auto").strip().lower()
+    if forced in ("cpu", "cuda"):
+        return forced
+    if forced != "auto":
+        raise SeparationError(
+            f"KARAOKE_DEVICE invalide : {forced!r} (attendu auto, cpu ou cuda)"
+        )
+    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 @dataclass(frozen=True)
@@ -58,6 +77,8 @@ def separate(source: Path, out_dir: Path, torch_threads: int = 1) -> SeparationR
     started = time.monotonic()
     torch.set_num_threads(torch_threads)
     model = load_model()
+    device = select_device()
+    log.info("event=separate_device device=%s", device)
 
     wav = AudioFile(source).read(
         streams=0, samplerate=model.samplerate, channels=model.audio_channels
@@ -65,9 +86,12 @@ def separate(source: Path, out_dir: Path, torch_threads: int = 1) -> SeparationR
     reference = wav.mean(0)
     wav = (wav - reference.mean()) / reference.std()
 
+    # `apply_model` rend les résultats sur le périphérique du signal d'entrée
+    # (`wav`, resté en mémoire centrale) quel que soit `device` : le reste de
+    # la fonction (clamp, .numpy(), encodage opus) n'a pas à en tenir compte.
     with torch.no_grad():
         sources = apply_model(
-            model, wav[None], device="cpu", shifts=1, split=True, overlap=0.25, progress=False
+            model, wav[None], device=device, shifts=1, split=True, overlap=0.25, progress=False
         )[0]
     sources = sources * reference.std() + reference.mean()
 

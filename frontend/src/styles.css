@@ -149,6 +149,7 @@ td.reference {
   background: #15151f;
   font-size: 0.85rem;
   word-break: break-all;
+  white-space: pre-wrap;
   user-select: all;
 }
 
