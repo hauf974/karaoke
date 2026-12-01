@@ -18,8 +18,10 @@ export function ScreenPage() {
   );
 }
 
+const PROGRESS_REPORT_MS = 1000;
+
 function Screen() {
-  const { state, connected } = usePlayback();
+  const { state, connected, send } = usePlayback();
   const engineRef = useRef<PlayerEngine | null>(null);
   const cacheRef = useRef<TrackBytesCache | null>(null);
   const loadedTrackId = useRef<number | null>(null);
@@ -114,6 +116,26 @@ function Screen() {
     }
   }, [state?.playing, state?.vocal_volume, state?.speed, state?.semitones, trackMeta]);
 
+  // Signale la position à la télécommande (titre en cours, temps restant).
+  // Peu fréquent par rapport à la boucle de paroles : ce n'est qu'un
+  // indicateur, pas la source de vérité de la lecture elle-même.
+  useEffect(() => {
+    if (!started || !state?.playing) {
+      return;
+    }
+    const interval = setInterval(() => {
+      const engine = engineRef.current;
+      if (engine) {
+        send({ type: "progress", position_seconds: engine.position() });
+      }
+    }, PROGRESS_REPORT_MS);
+    return () => clearInterval(interval);
+    // `send` lit une référence mutable (le socket courant) à chaque appel :
+    // volontairement absent des dépendances, sa recréation à chaque rendu ne
+    // doit pas réarmer l'intervalle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, state?.playing]);
+
   // Boucle d'affichage des paroles : jamais sur performance.now(), toujours
   // sur l'horloge du contexte audio (seule source de vérité de la position).
   useEffect(() => {
@@ -138,7 +160,7 @@ function Screen() {
       <div className="screen">
         <AnimatedBackground />
         <button type="button" className="screen-start" onClick={start}>
-          Démarrer la soirée
+          Activer le son de cet écran
         </button>
       </div>
     );

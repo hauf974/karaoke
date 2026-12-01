@@ -61,6 +61,15 @@ export class PlayerEngine {
     this.vocalGain.gain.value = 0;
     this.timebase = createTimebase(0, this.ctx.currentTime, this.speed);
 
+    // Le contexte est créé dans un geste utilisateur (politique de lecture
+    // automatique) et démarre donc déjà « running » : sans cette suspension,
+    // `ctx.currentTime` avance dès la construction, avant le premier `play()`,
+    // et `position()` dérive alors que rien ne joue. `play()` le réveille déjà
+    // (`if suspended, resume`) : la première lecture n'est donc pas affectée,
+    // le geste initial suffit aussi à autoriser les reprises programmatiques
+    // ultérieures (déclenchées par une commande de la télécommande, sans geste).
+    void this.ctx.suspend();
+
     this.ctx.addEventListener("statechange", () => {
       if (this.ctx.state === "suspended" && this.playing) {
         void this.ctx.resume();

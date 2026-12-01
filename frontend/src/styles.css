@@ -210,6 +210,13 @@ td.reference {
   margin-top: 1.5rem;
 }
 
+.playback-controls__now-playing {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  background: #15151f;
+}
+
 .playback-controls .row {
   display: flex;
   align-items: center;

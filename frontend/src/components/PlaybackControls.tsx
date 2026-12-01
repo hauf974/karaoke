@@ -1,57 +1,79 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { TrackSummary, api } from "../api";
 import { SPEED_MAX, SPEED_MIN, SPEED_STEP, clampSemitones, quantizeSpeed } from "../player/pitch";
 import { PlaybackCommand, PlaybackState } from "../player/usePlayback";
 
 interface Props {
   state: PlaybackState | null;
   send: (command: PlaybackCommand) => void;
-  trackId: number | null;
+  track: TrackSummary | null;
 }
 
 const OFFSET_STEP_MS = 100;
 
-/** Réglages pensés pour le mobile : lecture et pause, volume de la voix,
- * décalage des paroles. La tonalité et la vitesse (bêta) n'apparaissent que
- * si l'administration a activé le réglage correspondant. */
-export function PlaybackControls({ state, send, trackId }: Props) {
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${rest.toString().padStart(2, "0")}`;
+}
+
+/** Réglages pensés pour le mobile : titre en cours, lecture et pause, reprise
+ * depuis le début, volume de la voix, décalage des paroles. La tonalité et la
+ * vitesse (bêta) n'apparaissent que si l'administration a activé le réglage
+ * correspondant. */
+export function PlaybackControls({ state, send, track }: Props) {
   const [offsetMs, setOffsetMs] = useState(0);
   const [offsetBusy, setOffsetBusy] = useState(false);
 
   useEffect(() => {
-    if (!trackId) {
+    if (!track) {
       setOffsetMs(0);
       return;
     }
     api
-      .getLyrics(trackId)
+      .getLyrics(track.id)
       .then((lyrics) => setOffsetMs(lyrics.offset_ms))
       .catch(() => setOffsetMs(0));
-  }, [trackId]);
+  }, [track]);
 
   if (!state) {
     return <p className="hint">Connexion à l'écran…</p>;
   }
 
   const adjustLyricsOffset = async (deltaMs: number) => {
-    if (!trackId) {
+    if (!track) {
       return;
     }
     const next = offsetMs + deltaMs;
     setOffsetBusy(true);
     try {
-      await api.setLyricsOffset(trackId, next);
+      await api.setLyricsOffset(track.id, next);
       setOffsetMs(next);
     } finally {
       setOffsetBusy(false);
     }
   };
 
+  const remaining = track ? formatDuration(track.duration_seconds - state.position_seconds) : null;
+
   return (
     <div className="playback-controls">
+      {track ? (
+        <p className="playback-controls__now-playing">
+          <strong>{track.artist}</strong> — {track.title}
+          {remaining && <span className="hint"> (reste {remaining})</span>}
+        </p>
+      ) : (
+        <p className="hint">Aucun titre chargé.</p>
+      )}
+
       <div className="row">
-        <button type="button" onClick={() => send({ type: state.playing ? "pause" : "play" })}>
+        <button type="button" disabled={!track} onClick={() => send({ type: state.playing ? "pause" : "play" })}>
           {state.playing ? "Pause" : "Lecture"}
+        </button>
+        <button type="button" disabled={!track} onClick={() => send({ type: "seek", position_seconds: 0 })}>
+          Reprendre depuis le début
         </button>
       </div>
 
@@ -70,10 +92,10 @@ export function PlaybackControls({ state, send, trackId }: Props) {
 
       <div className="row">
         <span>Décalage des paroles : {offsetMs} ms</span>
-        <button type="button" disabled={offsetBusy || !trackId} onClick={() => adjustLyricsOffset(-OFFSET_STEP_MS)}>
+        <button type="button" disabled={offsetBusy || !track} onClick={() => adjustLyricsOffset(-OFFSET_STEP_MS)}>
           -{OFFSET_STEP_MS} ms
         </button>
-        <button type="button" disabled={offsetBusy || !trackId} onClick={() => adjustLyricsOffset(OFFSET_STEP_MS)}>
+        <button type="button" disabled={offsetBusy || !track} onClick={() => adjustLyricsOffset(OFFSET_STEP_MS)}>
           +{OFFSET_STEP_MS} ms
         </button>
       </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Space, TrackSummary, api } from "../api";
 import { LibrarySearch } from "../components/LibrarySearch";
 import { LoginGate } from "../components/LoginGate";
@@ -64,22 +64,36 @@ function Connected({
 
 function RemoteConsole() {
   const { state, send } = usePlayback();
-  const [selected, setSelected] = useState<TrackSummary | null>(null);
+  const [track, setTrack] = useState<TrackSummary | null>(null);
 
-  const select = (track: TrackSummary) => {
-    setSelected(track);
-    send({ type: "load", track_id: track.id });
+  // Reconstruit le titre en cours à partir de l'état partagé, pas d'une
+  // sélection locale : il reste correct après un rechargement de la page ou
+  // une reconnexion, et suit les chargements faits depuis un autre appareil.
+  useEffect(() => {
+    const trackId = state?.track_id ?? null;
+    if (!trackId) {
+      setTrack(null);
+      return;
+    }
+    let cancelled = false;
+    api.getTrack(trackId).then((value) => {
+      if (!cancelled) {
+        setTrack(value);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state?.track_id]);
+
+  const select = (selected: TrackSummary) => {
+    send({ type: "load", track_id: selected.id });
   };
 
   return (
     <>
       <LibrarySearch onSelect={select} />
-      {selected && (
-        <p className="hint">
-          En cours : {selected.artist} — {selected.title}
-        </p>
-      )}
-      <PlaybackControls state={state} send={send} trackId={state?.track_id ?? selected?.id ?? null} />
+      <PlaybackControls state={state} send={send} track={track} />
     </>
   );
 }
