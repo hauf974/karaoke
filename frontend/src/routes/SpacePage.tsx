@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { Space, TrackSummary, api } from "../api";
+import { EveningState, QueueEntry, Space, TrackSummary, api } from "../api";
+import { AddToQueueForm } from "../components/AddToQueueForm";
+import { EveningPanel } from "../components/EveningPanel";
 import { LibrarySearch } from "../components/LibrarySearch";
 import { LoginGate } from "../components/LoginGate";
 import { PlaybackControls } from "../components/PlaybackControls";
+import { QueueList } from "../components/QueueList";
 import { usePlayback } from "../player/usePlayback";
 import { AgentsSection } from "./AgentsSection";
 import { AudioEffectsSection } from "./AudioEffectsSection";
@@ -65,6 +68,11 @@ function Connected({
 function RemoteConsole() {
   const { state, send } = usePlayback();
   const [track, setTrack] = useState<TrackSummary | null>(null);
+  const [evening, setEvening] = useState<EveningState | null>(null);
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [pendingTrack, setPendingTrack] = useState<TrackSummary | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [advancing, setAdvancing] = useState(false);
 
   // Reconstruit le titre en cours à partir de l'état partagé, pas d'une
   // sélection locale : il reste correct après un rechargement de la page ou
@@ -86,13 +94,56 @@ function RemoteConsole() {
     };
   }, [state?.track_id]);
 
-  const select = (selected: TrackSummary) => {
-    send({ type: "load", track_id: selected.id });
+  useEffect(() => {
+    if (!evening) {
+      setQueue([]);
+      return;
+    }
+    api
+      .getQueue()
+      .then(setQueue)
+      .catch(() => setQueue([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [evening?.id, refreshSignal]);
+
+  const refresh = () => setRefreshSignal((value) => value + 1);
+
+  const advance = async () => {
+    setAdvancing(true);
+    try {
+      await api.advanceQueue();
+      refresh();
+    } finally {
+      setAdvancing(false);
+    }
   };
 
   return (
     <>
-      <LibrarySearch onSelect={select} />
+      <EveningPanel evening={evening} onChange={setEvening} refreshSignal={refreshSignal} />
+      {evening && (
+        <>
+          {pendingTrack ? (
+            <AddToQueueForm
+              track={pendingTrack}
+              onAdded={() => {
+                setPendingTrack(null);
+                refresh();
+              }}
+              onCancel={() => setPendingTrack(null)}
+            />
+          ) : (
+            <LibrarySearch onSelect={setPendingTrack} />
+          )}
+          <section className="queue-section">
+            <h2>File d'attente</h2>
+            <QueueList entries={queue} onChange={refresh} />
+            <button type="button" disabled={advancing} onClick={advance}>
+              Chanson suivante
+            </button>
+          </section>
+        </>
+      )}
       <PlaybackControls state={state} send={send} track={track} />
     </>
   );
