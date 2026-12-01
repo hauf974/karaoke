@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .models import Evening, EveningStatus, QueueEntry, QueueStatus, Track
 from .models.base import utcnow
-from .queue import get_open_evening, ordered_queue
+from .playback import LoadCommand, PlaybackHub, StopCommand
+from .queue import get_open_evening, mark_done, mark_playing, ordered_queue, pick_next
 
 # Le karaoké ne démarre jamais avant 20 h et l'établissement ferme à 2 h :
 # 12 heures après l'ouverture couvre toute soirée réelle (section 11).
@@ -114,3 +115,42 @@ def can_still_accept(evening: Evening, estimated_end: datetime) -> bool:
     if evening.end_time is None:
         return True
     return estimated_end <= evening.end_time
+
+
+async def advance_evening(
+    session: Session,
+    evening: Evening,
+    hub: PlaybackHub,
+    *,
+    respect_stop_flag: bool,
+) -> QueueEntry | None:
+    """Marque la chanson en cours comme chantée et charge la suivante.
+
+    Le bouton « passage à la suivante » de la télécommande force toujours le
+    passage (``respect_stop_flag=False``). Le déclenchement automatique à la
+    fin naturelle d'une chanson (bloc E) respecte en revanche le drapeau
+    d'arrêt différé posé par « arrêt à la fin de la chanson en cours »
+    (section 8).
+    """
+    if respect_stop_flag and evening.stop_after_current:
+        return None
+
+    current = session.scalars(
+        select(QueueEntry).where(
+            QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
+        )
+    ).first()
+    if current is not None:
+        mark_done(current)
+
+    next_entry = pick_next(session, evening)
+    if next_entry is not None:
+        mark_playing(next_entry)
+    evening.stop_after_current = False
+    session.commit()
+
+    if next_entry is not None:
+        await hub.apply_command(LoadCommand(track_id=next_entry.track_id), sender=None)
+    else:
+        await hub.apply_command(StopCommand(), sender=None)
+    return next_entry

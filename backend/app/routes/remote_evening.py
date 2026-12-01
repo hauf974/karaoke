@@ -67,7 +67,7 @@ def _state(session: Session, evening: Evening) -> EveningState:
     )
 
 
-def _require_open_evening(session: Session) -> Evening:
+def require_open_evening(session: Session) -> Evening:
     evening = get_open_evening(session)
     if evening is None:
         raise HTTPException(
@@ -78,7 +78,7 @@ def _require_open_evening(session: Session) -> Evening:
 
 @router.get("", response_model=EveningState)
 def get_evening(session: Session = Depends(get_session)) -> EveningState:
-    return _state(session, _require_open_evening(session))
+    return _state(session, require_open_evening(session))
 
 
 @router.post("/open", response_model=EveningState, status_code=status.HTTP_201_CREATED)
@@ -97,7 +97,7 @@ def post_open(
 
 @router.post("/close", response_model=EveningState)
 def post_close(session: Session = Depends(get_session)) -> EveningState:
-    evening = _require_open_evening(session)
+    evening = require_open_evening(session)
     close_evening(evening)
     session.commit()
     return _state(session, evening)
@@ -107,7 +107,7 @@ def post_close(session: Session = Depends(get_session)) -> EveningState:
 def put_end_time(
     payload: EndTimePayload, session: Session = Depends(get_session)
 ) -> EveningState:
-    evening = _require_open_evening(session)
+    evening = require_open_evening(session)
     evening.end_time = payload.end_time
     session.commit()
     return _state(session, evening)
@@ -117,7 +117,7 @@ def put_end_time(
 def post_stop_after_current(
     payload: StopAfterCurrentPayload, session: Session = Depends(get_session)
 ) -> EveningState:
-    evening = _require_open_evening(session)
+    evening = require_open_evening(session)
     evening.stop_after_current = payload.enabled
     session.commit()
     return _state(session, evening)

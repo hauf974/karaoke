@@ -128,7 +128,11 @@ class PlaybackHub:
             state.playing = False
             state.position_seconds = 0.0
 
-    async def apply_command(self, command: Command, *, sender: WebSocket) -> None:
+    async def apply_command(self, command: Command, *, sender: WebSocket | None) -> None:
+        """``sender`` est ``None`` pour une commande émise côté serveur (bloc
+
+        avance de file, jalon 4), pas depuis une connexion de télécommande.
+        """
         async with self._lock:
             self._mutate(command)
             self._state.revision += 1
