@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import exists, or_, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from .evening_service import close_expired_evenings
 from .models import ImportJob, ImportStatus, LocalAgent
 from .models.base import utcnow
 from .routes.admin_agents import AGENT_OFFLINE_SECONDS
@@ -51,6 +52,9 @@ async def run_maintenance(
             count = await asyncio.to_thread(requeue_expired_jobs, session_factory)
             if count:
                 log.info("event=jobs_requeued count=%d", count)
+            closed = await asyncio.to_thread(close_expired_evenings, session_factory)
+            if closed:
+                log.info("event=evenings_closed count=%d", closed)
         except Exception:
             log.exception("event=maintenance_failed")
         await asyncio.sleep(interval_seconds)

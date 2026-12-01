@@ -116,6 +116,21 @@ function Screen() {
     }
   }, [state?.playing, state?.vocal_volume, state?.speed, state?.semitones, trackMeta]);
 
+  // Reprise depuis le début, chargement d'un nouveau titre : seuls ces deux
+  // cas font bouger `position_seconds` côté serveur (les signes de vie que
+  // l'écran envoie lui-même ne lui reviennent jamais, cf. PlaybackHub), donc
+  // tout écart réel signale une position à rejoindre, jamais un simple écho.
+  useEffect(() => {
+    const engine = engineRef.current;
+    const target = state?.position_seconds;
+    if (!engine || !trackMeta || target === undefined || state?.track_id !== loadedTrackId.current) {
+      return;
+    }
+    if (Math.abs(engine.position() - target) > 0.5) {
+      engine.seek(target);
+    }
+  }, [state?.position_seconds, state?.track_id, trackMeta]);
+
   // Signale la position à la télécommande (titre en cours, temps restant).
   // Peu fréquent par rapport à la boucle de paroles : ce n'est qu'un
   // indicateur, pas la source de vérité de la lecture elle-même.

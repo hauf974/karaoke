@@ -1,0 +1,223 @@
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import require_remote
+from ..db import get_session
+from ..evening_service import advance_evening
+from ..models import QueueEntry, QueueStatus, Singer, Track, TrackStatus
+from ..playback import PlaybackHub
+from ..queue import (
+    DuplicateTrackError,
+    QueueLimitError,
+    add_to_queue,
+    get_or_create_singer,
+    hold,
+    ordered_queue,
+    pin,
+    postpone,
+    remove,
+    resume,
+    unpin,
+)
+from .admin_settings import read_settings
+from .remote_evening import require_open_evening
+
+router = APIRouter(
+    prefix="/remote",
+    tags=["remote"],
+    dependencies=[Depends(require_remote)],
+)
+
+
+class SingerSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class QueueEntryRead(BaseModel):
+    id: int
+    status: QueueStatus
+    pinned: bool
+    requested_at: datetime
+    singer_id: int
+    singer_name: str
+    track_id: int
+    artist: str
+    title: str
+    duration_seconds: float
+
+
+class AddToQueuePayload(BaseModel):
+    track_id: int
+    singer_name: str = Field(min_length=1, max_length=255)
+
+
+def _read(session: Session, entry: QueueEntry) -> QueueEntryRead:
+    singer = session.get(Singer, entry.singer_id)
+    track = session.get(Track, entry.track_id)
+    return QueueEntryRead(
+        id=entry.id,
+        status=entry.status,
+        pinned=entry.manual_position is not None,
+        requested_at=entry.requested_at,
+        singer_id=entry.singer_id,
+        singer_name=singer.name if singer is not None else "",
+        track_id=entry.track_id,
+        artist=track.artist if track is not None else "",
+        title=track.title if track is not None else "",
+        duration_seconds=track.duration_seconds if track is not None else 0.0,
+    )
+
+
+def _get_entry(session: Session, evening_id: int, entry_id: int) -> QueueEntry:
+    entry = session.get(QueueEntry, entry_id)
+    if entry is None or entry.evening_id != evening_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entrée inconnue")
+    return entry
+
+
+@router.get("/singers", response_model=list[SingerSummary])
+def get_singers(session: Session = Depends(get_session)) -> list[SingerSummary]:
+    evening = require_open_evening(session)
+    singers = session.scalars(
+        select(Singer).where(Singer.evening_id == evening.id).order_by(Singer.name)
+    ).all()
+    return [SingerSummary.model_validate(singer) for singer in singers]
+
+
+@router.get("/queue", response_model=list[QueueEntryRead])
+def get_queue(session: Session = Depends(get_session)) -> list[QueueEntryRead]:
+    evening = require_open_evening(session)
+    return [_read(session, entry) for entry in ordered_queue(session, evening)]
+
+
+@router.post(
+    "/queue", response_model=QueueEntryRead, status_code=status.HTTP_201_CREATED
+)
+def post_queue(
+    payload: AddToQueuePayload, session: Session = Depends(get_session)
+) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    settings = read_settings(session)
+    singer = get_or_create_singer(session, evening, payload.singer_name)
+    try:
+        entry = add_to_queue(
+            session,
+            evening,
+            track_id=payload.track_id,
+            singer=singer,
+            limit=settings.queue_limit_per_singer,
+        )
+    except DuplicateTrackError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce titre est déjà chanté ou déjà en attente ce soir",
+        )
+    except QueueLimitError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Ce chanteur a déjà {settings.queue_limit_per_singer} chansons en attente"
+            ),
+        )
+    session.commit()
+    return _read(session, entry)
+
+
+@router.delete("/queue/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_queue_entry(entry_id: int, session: Session = Depends(get_session)) -> None:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    remove(entry)
+    session.commit()
+
+
+@router.post("/queue/{entry_id}/hold", response_model=QueueEntryRead)
+def post_hold(entry_id: int, session: Session = Depends(get_session)) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    hold(entry)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.post("/queue/{entry_id}/resume", response_model=QueueEntryRead)
+def post_resume(entry_id: int, session: Session = Depends(get_session)) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    resume(entry)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.post("/queue/{entry_id}/postpone", response_model=QueueEntryRead)
+def post_postpone(entry_id: int, session: Session = Depends(get_session)) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    postpone(entry)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.post("/queue/{entry_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+def post_report(entry_id: int, session: Session = Depends(get_session)) -> None:
+    """Chanson défectueuse (section 8) : retirée de la file, piste à vérifier."""
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    track = session.get(Track, entry.track_id)
+    if track is not None:
+        track.status = TrackStatus.TO_CHECK
+    remove(entry)
+    session.commit()
+
+
+class PositionPayload(BaseModel):
+    position: int = Field(ge=0)
+
+
+@router.put("/queue/{entry_id}/position", response_model=QueueEntryRead)
+def put_position(
+    entry_id: int, payload: PositionPayload, session: Session = Depends(get_session)
+) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    pin(entry, payload.position)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.delete("/queue/{entry_id}/position", response_model=QueueEntryRead)
+def delete_position(
+    entry_id: int, session: Session = Depends(get_session)
+) -> QueueEntryRead:
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    unpin(entry)
+    session.commit()
+    return _read(session, entry)
+
+
+class AdvanceResult(BaseModel):
+    track_id: int | None
+    queue_entry_id: int | None
+
+
+@router.post("/queue/advance", response_model=AdvanceResult)
+async def post_advance(
+    request: Request, session: Session = Depends(get_session)
+) -> AdvanceResult:
+    evening = require_open_evening(session)
+    hub: PlaybackHub = request.app.state.playback
+    next_entry = await advance_evening(session, evening, hub, respect_stop_flag=False)
+    return AdvanceResult(
+        track_id=next_entry.track_id if next_entry else None,
+        queue_entry_id=next_entry.id if next_entry else None,
+    )

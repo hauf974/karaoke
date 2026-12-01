@@ -62,18 +62,62 @@ export interface LyricsResponse {
 
 export type ProcessingLocation = "server" | "local";
 
+export type QueueSortAlgorithm = "equite_jamais_chante";
+
 export interface AdminSettings {
   processing_location: ProcessingLocation;
   audio_effects_enabled: boolean;
+  queue_sort_algorithm: QueueSortAlgorithm;
+  queue_limit_per_singer: number;
+  inter_song_wait_seconds: number;
 }
 
 export interface AdminSettingsUpdate {
   processing_location?: ProcessingLocation;
   audio_effects_enabled?: boolean;
+  queue_sort_algorithm?: QueueSortAlgorithm;
+  queue_limit_per_singer?: number;
+  inter_song_wait_seconds?: number;
+}
+
+export interface EveningState {
+  id: number;
+  session_code: string;
+  opened_at: string;
+  end_time: string | null;
+  stop_after_current: boolean;
+  estimated_queue_end: string;
+  accepting: boolean;
+  queue_length: number;
+}
+
+export interface SingerSummary {
+  id: number;
+  name: string;
+}
+
+export type QueueEntryStatus = "waiting" | "on_hold" | "playing" | "done" | "removed";
+
+export interface QueueEntry {
+  id: number;
+  status: QueueEntryStatus;
+  pinned: boolean;
+  requested_at: string;
+  singer_id: number;
+  singer_name: string;
+  track_id: number;
+  artist: string;
+  title: string;
+  duration_seconds: number;
+}
+
+export interface AdvanceResult {
+  track_id: number | null;
+  queue_entry_id: number | null;
 }
 
 async function request<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {
@@ -141,5 +185,64 @@ export const api = {
   },
   updateSettings(payload: AdminSettingsUpdate): Promise<AdminSettings> {
     return request<AdminSettings>("PUT", "/api/admin/settings", payload);
+  },
+  getEvening(): Promise<EveningState> {
+    return request<EveningState>("GET", "/api/remote/evening");
+  },
+  openEvening(endTime: string | null): Promise<EveningState> {
+    return request<EveningState>("POST", "/api/remote/evening/open", {
+      end_time: endTime,
+    });
+  },
+  closeEvening(): Promise<EveningState> {
+    return request<EveningState>("POST", "/api/remote/evening/close");
+  },
+  setEveningEndTime(endTime: string | null): Promise<EveningState> {
+    return request<EveningState>("PUT", "/api/remote/evening/end-time", {
+      end_time: endTime,
+    });
+  },
+  setStopAfterCurrent(enabled: boolean): Promise<EveningState> {
+    return request<EveningState>("POST", "/api/remote/evening/stop-after-current", {
+      enabled,
+    });
+  },
+  getSingers(): Promise<SingerSummary[]> {
+    return request<SingerSummary[]>("GET", "/api/remote/singers");
+  },
+  getQueue(): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("GET", "/api/remote/queue");
+  },
+  addToQueue(trackId: number, singerName: string): Promise<QueueEntry> {
+    return request<QueueEntry>("POST", "/api/remote/queue", {
+      track_id: trackId,
+      singer_name: singerName,
+    });
+  },
+  removeQueueEntry(entryId: number): Promise<void> {
+    return request<void>("DELETE", `/api/remote/queue/${entryId}`);
+  },
+  holdQueueEntry(entryId: number): Promise<QueueEntry> {
+    return request<QueueEntry>("POST", `/api/remote/queue/${entryId}/hold`);
+  },
+  resumeQueueEntry(entryId: number): Promise<QueueEntry> {
+    return request<QueueEntry>("POST", `/api/remote/queue/${entryId}/resume`);
+  },
+  postponeQueueEntry(entryId: number): Promise<QueueEntry> {
+    return request<QueueEntry>("POST", `/api/remote/queue/${entryId}/postpone`);
+  },
+  reportQueueEntry(entryId: number): Promise<void> {
+    return request<void>("POST", `/api/remote/queue/${entryId}/report`);
+  },
+  pinQueueEntry(entryId: number, position: number): Promise<QueueEntry> {
+    return request<QueueEntry>("PUT", `/api/remote/queue/${entryId}/position`, {
+      position,
+    });
+  },
+  unpinQueueEntry(entryId: number): Promise<QueueEntry> {
+    return request<QueueEntry>("DELETE", `/api/remote/queue/${entryId}/position`);
+  },
+  advanceQueue(): Promise<AdvanceResult> {
+    return request<AdvanceResult>("POST", "/api/remote/queue/advance");
   },
 };
