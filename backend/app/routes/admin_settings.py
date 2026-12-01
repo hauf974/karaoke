@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..auth import require_admin
@@ -17,21 +17,45 @@ router = APIRouter(
 ProcessingLocation = Literal["server", "local"]
 DEFAULT_PROCESSING_LOCATION: ProcessingLocation = "local"
 DEFAULT_AUDIO_EFFECTS_ENABLED = False
+# Un seul algorithme implémenté pour l'instant, mais réglable pour en tester
+# d'autres plus tard, comme demandé en section 3.
+QueueSortAlgorithm = Literal["equite_jamais_chante"]
+DEFAULT_QUEUE_SORT_ALGORITHM: QueueSortAlgorithm = "equite_jamais_chante"
+DEFAULT_QUEUE_LIMIT_PER_SINGER = 3
+# Sert aussi de décompte par défaut de l'écran d'attente entre deux chansons
+# (section 7) : les deux notions se recouvrent, un seul réglage.
+DEFAULT_INTER_SONG_WAIT_SECONDS = 5
 
 
 class SettingsRead(BaseModel):
     processing_location: ProcessingLocation
     audio_effects_enabled: bool
+    queue_sort_algorithm: QueueSortAlgorithm
+    queue_limit_per_singer: int
+    inter_song_wait_seconds: int
 
 
 class SettingsUpdate(BaseModel):
     processing_location: ProcessingLocation | None = None
     audio_effects_enabled: bool | None = None
+    queue_sort_algorithm: QueueSortAlgorithm | None = None
+    queue_limit_per_singer: int | None = Field(default=None, ge=1)
+    inter_song_wait_seconds: int | None = Field(default=None, ge=0)
 
 
 def _read_bool(session: Session, key: str, default: bool) -> bool:
     row = session.get(KeyValue, key)
     return default if row is None else row.value == "true"
+
+
+def _read_str(session: Session, key: str, default: str) -> str:
+    row = session.get(KeyValue, key)
+    return default if row is None else row.value
+
+
+def _read_int(session: Session, key: str, default: int) -> int:
+    row = session.get(KeyValue, key)
+    return default if row is None else int(row.value)
 
 
 def read_settings(session: Session) -> SettingsRead:
@@ -41,6 +65,15 @@ def read_settings(session: Session) -> SettingsRead:
         processing_location=value,
         audio_effects_enabled=_read_bool(
             session, "audio_effects_enabled", DEFAULT_AUDIO_EFFECTS_ENABLED
+        ),
+        queue_sort_algorithm=_read_str(
+            session, "queue_sort_algorithm", DEFAULT_QUEUE_SORT_ALGORITHM
+        ),
+        queue_limit_per_singer=_read_int(
+            session, "queue_limit_per_singer", DEFAULT_QUEUE_LIMIT_PER_SINGER
+        ),
+        inter_song_wait_seconds=_read_int(
+            session, "inter_song_wait_seconds", DEFAULT_INTER_SONG_WAIT_SECONDS
         ),
     )
 
@@ -63,6 +96,25 @@ def update_settings_values(
             KeyValue(
                 key="audio_effects_enabled",
                 value="true" if payload.audio_effects_enabled else "false",
+            )
+        )
+        changed = True
+    if payload.queue_sort_algorithm is not None:
+        session.merge(
+            KeyValue(key="queue_sort_algorithm", value=payload.queue_sort_algorithm)
+        )
+        changed = True
+    if payload.queue_limit_per_singer is not None:
+        session.merge(
+            KeyValue(
+                key="queue_limit_per_singer", value=str(payload.queue_limit_per_singer)
+            )
+        )
+        changed = True
+    if payload.inter_song_wait_seconds is not None:
+        session.merge(
+            KeyValue(
+                key="inter_song_wait_seconds", value=str(payload.inter_song_wait_seconds)
             )
         )
         changed = True

@@ -14,6 +14,7 @@ from .db import (
     create_session_factory,
     initialise_schema,
 )
+from .evening_service import recover_interrupted_songs
 from .maintenance import run_maintenance
 from .playback import PlaybackHub
 from .routes import (
@@ -25,6 +26,7 @@ from .routes import (
     health,
     library,
     remote,
+    remote_evening,
 )
 from .routes import playback as playback_routes
 
@@ -38,6 +40,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         initialise_schema(engine)
         apply_schema_migrations(engine)
         session_factory = create_session_factory(engine)
+        with session_factory() as recovery_session:
+            recover_interrupted_songs(recovery_session)
         playback = PlaybackHub(session_factory)
         for target in (app, api):
             target.state.engine = engine
@@ -75,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(library.router)
     api.include_router(playback_routes.router)
     api.include_router(remote.router)
+    api.include_router(remote_evening.router)
     app.mount("/api", api)
 
     _mount_frontend(app, settings.static_dir)

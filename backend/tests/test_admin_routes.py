@@ -173,6 +173,9 @@ class TestSettings:
         assert response.json() == {
             "processing_location": "local",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
 
     def test_write_then_read(self, admin):
@@ -183,16 +186,25 @@ class TestSettings:
         assert response.json() == {
             "processing_location": "server",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "server",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
 
         admin.put("/api/admin/settings", json={"processing_location": "local"})
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "local",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
 
     def test_value_out_of_domain(self, admin):
@@ -203,6 +215,9 @@ class TestSettings:
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "local",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
 
     def test_empty_update_changes_nothing(self, admin):
@@ -211,7 +226,32 @@ class TestSettings:
         assert response.json() == {
             "processing_location": "server",
             "audio_effects_enabled": False,
+            "queue_sort_algorithm": "equite_jamais_chante",
+            "queue_limit_per_singer": 3,
+            "inter_song_wait_seconds": 5,
         }
+
+    def test_queue_settings_are_written_and_read_back(self, admin):
+        response = admin.put(
+            "/api/admin/settings",
+            json={
+                "queue_sort_algorithm": "equite_jamais_chante",
+                "queue_limit_per_singer": 5,
+                "inter_song_wait_seconds": 10,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["queue_limit_per_singer"] == 5
+        assert body["inter_song_wait_seconds"] == 10
+
+        assert admin.get("/api/admin/settings").json()["queue_limit_per_singer"] == 5
+
+    def test_queue_limit_per_singer_rejects_zero(self, admin):
+        response = admin.put(
+            "/api/admin/settings", json={"queue_limit_per_singer": 0}
+        )
+        assert response.status_code == 422
 
     def test_audio_effects_enabled_is_written_and_read_back(self, admin):
         response = admin.put("/api/admin/settings", json={"audio_effects_enabled": True})
