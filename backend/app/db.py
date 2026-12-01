@@ -2,11 +2,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import Request
-from sqlalchemy import Engine, create_engine, event, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect, or_, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from .models import Base
+from .models import Base, Track
+from .models.tracks import fold
 
 
 def create_db_engine(target: Path | str) -> Engine:
@@ -41,28 +42,51 @@ def initialise_schema(engine: Engine) -> None:
     Base.metadata.create_all(engine)
 
 
-# Colonnes ajoutées à import_jobs après le jalon 1, avec l'index éventuel.
-_IMPORT_JOBS_COLUMNS = (
-    ("channel", "VARCHAR(32) NOT NULL DEFAULT 'admin'", "ix_import_jobs_channel"),
-    ("assigned_agent_id", "VARCHAR(64)", "ix_import_jobs_assigned_agent_id"),
-    ("locked_until", "DATETIME", "ix_import_jobs_locked_until"),
-    ("attempts", "INTEGER NOT NULL DEFAULT 0", None),
-)
+# Colonnes ajoutées après le jalon 1, par table, avec l'index éventuel.
+_SCHEMA_MIGRATIONS: dict[str, tuple[tuple[str, str, str | None], ...]] = {
+    "import_jobs": (
+        ("channel", "VARCHAR(32) NOT NULL DEFAULT 'admin'", "ix_import_jobs_channel"),
+        ("assigned_agent_id", "VARCHAR(64)", "ix_import_jobs_assigned_agent_id"),
+        ("locked_until", "DATETIME", "ix_import_jobs_locked_until"),
+        ("attempts", "INTEGER NOT NULL DEFAULT 0", None),
+    ),
+    "tracks": (
+        ("artist_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_artist_folded"),
+        ("title_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_title_folded"),
+    ),
+}
 
 
 def apply_schema_migrations(engine: Engine) -> None:
-    """Ajoute à une base du jalon 1 les colonnes de gestion des agents. Idempotent."""
-    existing = {column["name"] for column in inspect(engine).get_columns("import_jobs")}
+    """Ajoute les colonnes manquantes aux tables existantes. Idempotent."""
+    inspector = inspect(engine)
     with engine.begin() as connection:
-        for name, definition, index in _IMPORT_JOBS_COLUMNS:
-            if name not in existing:
-                connection.execute(
-                    text(f"ALTER TABLE import_jobs ADD COLUMN {name} {definition}")
-                )
-            if index is not None:
-                connection.execute(
-                    text(f"CREATE INDEX IF NOT EXISTS {index} ON import_jobs ({name})")
-                )
+        for table, columns in _SCHEMA_MIGRATIONS.items():
+            existing = {column["name"] for column in inspector.get_columns(table)}
+            for name, definition, index in columns:
+                if name not in existing:
+                    connection.execute(
+                        text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+                    )
+                if index is not None:
+                    connection.execute(
+                        text(f"CREATE INDEX IF NOT EXISTS {index} ON {table} ({name})")
+                    )
+    _backfill_track_folded_columns(engine)
+
+
+def _backfill_track_folded_columns(engine: Engine) -> None:
+    """Calcule artist_folded et title_folded pour les pistes migrées depuis une base antérieure."""
+    with Session(engine) as session:
+        tracks = session.scalars(
+            select(Track).where(or_(Track.artist_folded == "", Track.title_folded == ""))
+        ).all()
+        if not tracks:
+            return
+        for track in tracks:
+            track.artist_folded = fold(track.artist)
+            track.title_folded = fold(track.title)
+        session.commit()
 
 
 def get_session(request: Request) -> Iterator[Session]:

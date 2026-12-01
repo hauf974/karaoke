@@ -40,3 +40,9 @@ def require_admin(request: Request) -> None:
 
 def require_remote(request: Request) -> None:
     _require(request, "remote")
+
+
+def require_any_role(request: Request) -> None:
+    """Accepte une session admin ou télécommande : pour les routes lues par les deux."""
+    if request.session.get("role") not in ("admin", "remote"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
