@@ -15,6 +15,7 @@ from .db import (
     initialise_schema,
 )
 from .maintenance import run_maintenance
+from .playback import PlaybackHub
 from .routes import (
     admin,
     admin_agents,
@@ -25,6 +26,7 @@ from .routes import (
     library,
     remote,
 )
+from .routes import playback as playback_routes
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,9 +38,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         initialise_schema(engine)
         apply_schema_migrations(engine)
         session_factory = create_session_factory(engine)
+        playback = PlaybackHub(session_factory)
         for target in (app, api):
             target.state.engine = engine
             target.state.session_factory = session_factory
+            target.state.playback = playback
         maintenance = asyncio.create_task(run_maintenance(session_factory))
         try:
             yield
@@ -55,7 +59,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_cookie="karaoke_session",
         same_site="lax",
         https_only=False,
-        max_age=60 * 60 * 24,
+        # 30 jours : le PC du kiosque (/screen) et la télécommande se connectent
+        # une fois et on les oublie, plutôt que de ressaisir le mot de passe
+        # chaque jour (décision du jalon 3).
+        max_age=60 * 60 * 24 * 30,
     )
 
     api = FastAPI(title="Karaoké LTN API")
@@ -66,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(admin_library.router)
     api.include_router(admin_settings.router)
     api.include_router(library.router)
+    api.include_router(playback_routes.router)
     api.include_router(remote.router)
     app.mount("/api", api)
 

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import HTTPException, Request, status
+from fastapi import HTTPException, Request, WebSocket, status
 from passlib.context import CryptContext
 
 Role = Literal["admin", "remote"]
@@ -46,3 +46,8 @@ def require_any_role(request: Request) -> None:
     """Accepte une session admin ou télécommande : pour les routes lues par les deux."""
     if request.session.get("role") not in ("admin", "remote"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+
+def websocket_role(websocket: WebSocket) -> bool:
+    """Vrai si la session de cette connexion WebSocket est admin ou télécommande."""
+    return websocket.session.get("role") in ("admin", "remote")
