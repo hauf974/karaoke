@@ -39,6 +39,27 @@ export interface LocalAgent {
   online: boolean;
 }
 
+export type TrackStatus = "ready" | "lyrics_missing" | "to_check";
+
+export interface TrackSummary {
+  id: number;
+  artist: string;
+  title: string;
+  duration_seconds: number;
+  status: TrackStatus;
+  has_lyrics: boolean;
+}
+
+export interface LyricsLine {
+  time: number;
+  text: string;
+}
+
+export interface LyricsResponse {
+  lines: LyricsLine[];
+  offset_ms: number;
+}
+
 async function request<T>(
   method: "GET" | "POST",
   path: string,
@@ -87,5 +108,11 @@ export const api = {
   },
   listAgents(): Promise<LocalAgent[]> {
     return request<LocalAgent[]>("GET", "/api/admin/local-agents");
+  },
+  getTrack(trackId: number): Promise<TrackSummary> {
+    return request<TrackSummary>("GET", `/api/library/tracks/${trackId}`);
+  },
+  getLyrics(trackId: number): Promise<LyricsResponse> {
+    return request<LyricsResponse>("GET", `/api/library/tracks/${trackId}/lyrics`);
   },
 };
