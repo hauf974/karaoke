@@ -13,6 +13,13 @@ class ImportStatus(StrEnum):
     DONE = "done"
     ERROR = "error"
     LYRICS_MISSING = "lyrics_missing"
+    # Critère de fiabilité (section 5) non rempli : aucun fichier séparé, pas de
+    # Track créée. L'administrateur regarde la vidéo d'origine puis relance
+    # (qui pose `bypass_reliability_check`) ou retire la demande.
+    TO_CHECK = "to_check"
+    # Mise en pause par l'administrateur (section 9, « bloquer ») : aucun agent
+    # ne la reprend, récupérable plus tard sans perdre son historique.
+    BLOCKED = "blocked"
 
 
 class ImportChannel(StrEnum):
@@ -65,3 +72,13 @@ class ImportJob(Base):
     requested_by_device_id: Mapped[str | None] = mapped_column(
         String(64), default=None, index=True
     )
+    # Contournement du contrôle de fiabilité (section 5) posé par « relancer »
+    # une demande à vérifier : l'administrateur a confirmé que la vidéo est la
+    # bonne malgré l'échec du contrôle automatique. Lu par le worker une seule
+    # fois, jamais remis à faux automatiquement après usage.
+    bypass_reliability_check: Mapped[bool] = mapped_column(
+        default=False, server_default=text("0")
+    )
+    # Une seule alerte par passage en erreur ou à vérifier (section 6.4) :
+    # jamais remis à faux automatiquement, remis par un « relancer ».
+    alerted: Mapped[bool] = mapped_column(default=False, server_default=text("0"))

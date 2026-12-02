@@ -54,6 +54,8 @@ _SCHEMA_MIGRATIONS: dict[str, tuple[tuple[str, str, str | None], ...]] = {
             "VARCHAR(64)",
             "ix_import_jobs_requested_by_device_id",
         ),
+        ("bypass_reliability_check", "BOOLEAN NOT NULL DEFAULT 0", None),
+        ("alerted", "BOOLEAN NOT NULL DEFAULT 0", None),
     ),
     "tracks": (
         ("artist_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_artist_folded"),

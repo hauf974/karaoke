@@ -93,6 +93,21 @@ body {
   flex: 1;
 }
 
+.textarea-field {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
 .hint {
   color: #9a9ab0;
   font-size: 0.85rem;
@@ -159,6 +174,19 @@ td.reference {
 
 .status-lyrics_missing {
   background: #e17055;
+}
+
+.status-to_check {
+  background: #fdcb6e;
+  color: #241b3a;
+}
+
+.status-blocked {
+  background: #636e72;
+}
+
+.status-ready {
+  background: #00b894;
 }
 
 .job-error {

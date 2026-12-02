@@ -8,8 +8,10 @@ import { PlaybackControls } from "../components/PlaybackControls";
 import { QueueList } from "../components/QueueList";
 import { usePlayback } from "../player/usePlayback";
 import { AgentsSection } from "./AgentsSection";
+import { AlertSection } from "./AlertSection";
 import { AnnouncementsSection } from "./AnnouncementsSection";
 import { AudioEffectsSection } from "./AudioEffectsSection";
+import { LibrarySection } from "./LibrarySection";
 import { ModeSection } from "./ModeSection";
 import { RequestsSection } from "./RequestsSection";
 
@@ -55,8 +57,10 @@ function Connected({
         <>
           <ModeSection />
           <RequestsSection />
+          <LibrarySection />
           <AgentsSection />
           <AnnouncementsSection />
+          <AlertSection />
           <AudioEffectsSection />
         </>
       ) : (

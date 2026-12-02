@@ -39,6 +39,7 @@ import requests
 
 import local_import
 from worker.pipeline import orchestrator
+from worker.pipeline.reliability import ReliabilityCheckFailed
 from worker.pipeline.types import PipelineInput, PipelineResult
 
 log = logging.getLogger("local_worker")
@@ -109,6 +110,13 @@ class ServerClient:
     def fail(self, agent_id: str, job_id: int, message: str) -> None:
         response = self._call(
             "PUT", f"/{agent_id}/jobs/{job_id}/fail", json={"error_message": message[:2000]}
+        )
+        if response.status_code not in (404, 409):
+            response.raise_for_status()
+
+    def to_check(self, agent_id: str, job_id: int, message: str) -> None:
+        response = self._call(
+            "PUT", f"/{agent_id}/jobs/{job_id}/to-check", json={"error_message": message[:2000]}
         )
         if response.status_code not in (404, 409):
             response.raise_for_status()
@@ -185,6 +193,7 @@ class Agent:
             youtube_url=job.get("youtube_url"),
             artist=job.get("artist"),
             title=job.get("title"),
+            bypass_reliability_check=bool(job.get("bypass_reliability_check", False)),
         )
         try:
             with tempfile.TemporaryDirectory(prefix="karaoke-agent-") as scratch:
@@ -200,6 +209,9 @@ class Agent:
             log.warning("Demande %s reprise par le serveur, abandon", job_id)
         except StopRequested:
             log.info("Arrêt demandé : la demande %s retourne dans la file", job_id)
+        except ReliabilityCheckFailed as error:
+            log.warning("Demande %s à vérifier : %s", job_id, error)
+            self._report_to_check(job_id, str(error))
         except Exception as error:
             if self.stop.is_set():
                 log.info("Arrêt demandé : la demande %s retourne dans la file", job_id)
@@ -214,6 +226,12 @@ class Agent:
             self.client.fail(self.agent_id, job_id, message)
         except Exception as error:
             log.warning("Échec de la demande %s non signalé : %s", job_id, error)
+
+    def _report_to_check(self, job_id: int, message: str) -> None:
+        try:
+            self.client.to_check(self.agent_id, job_id, message)
+        except Exception as error:
+            log.warning("Demande %s à vérifier non signalée : %s", job_id, error)
 
     def run(self) -> None:
         self.register()

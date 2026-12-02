@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from app.models import TrackStatus  # noqa: E402
 import local_worker  # noqa: E402
+from worker.pipeline.reliability import ReliabilityCheckFailed  # noqa: E402
 from worker.pipeline.types import PipelineResult  # noqa: E402
 
 PASSWORD = "mot-de-passe-de-test"
@@ -89,6 +90,8 @@ def make_handler(state: FakeState):
                 if rest.endswith("/renew-lock"):
                     return self._reply(state.renew_status, {})
                 if rest.endswith("/fail"):
+                    return self._reply(200, {})
+                if rest.endswith("/to-check"):
                     return self._reply(200, {})
                 return self._reply(404)
 
@@ -246,6 +249,27 @@ class JobTests(AgentTestCase):
         failures = [p for p in self.state.paths("PUT") if p.endswith("/1/fail")]
         self.assertEqual(len(failures), 1)
         self.assertIn("RuntimeError: yt-dlp : HTTP 403", json.loads(self.state.bodies("/1/fail")[0])["error_message"])
+        self.assertIn(b'\r\n\r\n2\r\n', self.state.bodies("/library/upload")[0])
+        self.assertTrue(self.thread.is_alive())
+
+    def test_reliability_check_failure_reports_to_check_not_failure(self) -> None:
+        self.state.jobs.extend([job(1), job(2)])
+
+        def unreliable(pipeline_input, work_root, library_dir, torch_threads, on_step):
+            if pipeline_input.job_id == 1:
+                on_step("download")
+                raise ReliabilityCheckFailed("durée hors de la fourchette 2-8 minutes")
+            return fake_pipeline(pipeline_input, work_root, library_dir, torch_threads, on_step)
+
+        self.start(self.make_agent(pipeline=unreliable))
+
+        self.wait_for(lambda: self.count("/upload") == 1)
+
+        self.assertEqual(self.count("/fail"), 0)
+        to_check = [p for p in self.state.paths("PUT") if p.endswith("/1/to-check")]
+        self.assertEqual(len(to_check), 1)
+        message = json.loads(self.state.bodies("/1/to-check")[0])["error_message"]
+        self.assertIn("durée hors de la fourchette", message)
         self.assertIn(b'\r\n\r\n2\r\n', self.state.bodies("/library/upload")[0])
         self.assertTrue(self.thread.is_alive())
 

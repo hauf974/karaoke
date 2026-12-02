@@ -203,3 +203,27 @@ def fail_job(
     session.get(LocalAgent, agent_id).last_seen = now
     session.commit()
     return job
+
+
+@router.put("/{agent_id}/jobs/{job_id}/to-check", response_model=ImportRead)
+def flag_job_to_check(
+    agent_id: AgentId,
+    job_id: int,
+    payload: JobFailure,
+    session: Session = Depends(get_session),
+) -> ImportJob:
+    """Contrôle de fiabilité échoué (section 5, jalon 6) : pas une erreur, pas de
+
+    piste créée. L'administrateur regarde la vidéo d'origine puis relance
+    (`bypass_reliability_check`) ou retire la demande.
+    """
+    job = get_held_job(session, agent_id, job_id)
+    now = utcnow()
+    job.status = ImportStatus.TO_CHECK
+    job.error_message = payload.error_message
+    job.assigned_agent_id = None
+    job.locked_until = None
+    job.updated_at = now
+    session.get(LocalAgent, agent_id).last_seen = now
+    session.commit()
+    return job

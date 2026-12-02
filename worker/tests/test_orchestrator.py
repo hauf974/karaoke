@@ -5,6 +5,7 @@ from tests.conftest import make_tone, measure_lufs
 from worker.pipeline import orchestrator
 from worker.pipeline.download import DownloadError, DownloadResult
 from worker.pipeline.lyrics import LyricsResult
+from worker.pipeline.reliability import ReliabilityCheckFailed
 from worker.pipeline.separate import SeparationResult
 from worker.pipeline.types import PipelineInput
 
@@ -84,10 +85,47 @@ def test_run_removes_the_work_directory_on_failure(tmp_path, monkeypatch):
     assert not (tmp_path / "tmp" / "import-7").exists()
 
 
-def test_requested_artist_and_title_win_over_video_metadata(tmp_path, stubbed_steps):
+def test_requested_artist_and_title_win_over_video_metadata(tmp_path, stubbed_steps, monkeypatch):
+    def fake_download(pipeline_input, workdir):
+        workdir.mkdir(parents=True)
+        wav = workdir / "download.wav"
+        make_tone(wav)
+        return DownloadResult(wav, "Chaîne", "Éric - Ça va (clip officiel)", 200.0)
+
+    monkeypatch.setattr(orchestrator, "download_audio", fake_download)
     result = run_job(tmp_path, youtube_url=None, artist="Éric", title="Ça va")
     assert (result.artist, result.title) == ("Éric", "Ça va")
     assert result.vocal_path == "eric/ca-va/vocal.opus"
+
+
+def test_reliability_check_blocks_a_search_mismatch(tmp_path, stubbed_steps):
+    # `stubbed_steps` renvoie un titre vidéo « Artiste - Titre » et 5 secondes :
+    # ne correspond à aucune demande réaliste par recherche (jamais une URL).
+    with pytest.raises(ReliabilityCheckFailed):
+        run_job(tmp_path, youtube_url=None, artist="Un autre artiste", title="Un autre titre")
+    assert not (tmp_path / "tmp" / "import-7").exists()
+    assert not (tmp_path / "library").exists() or not any((tmp_path / "library").iterdir())
+
+
+def test_reliability_check_is_skipped_for_an_explicit_url(tmp_path, stubbed_steps):
+    # Même décalage que ci-dessus (titre et durée ne correspondraient pas à une
+    # recherche), mais la vidéo a été choisie explicitement par URL : la piste
+    # se construit normalement.
+    result = run_job(
+        tmp_path, youtube_url="https://exemple.org/v", artist="Un autre artiste", title="Un autre titre"
+    )
+    assert result.status is TrackStatus.READY
+
+
+def test_reliability_check_is_skipped_when_bypassed(tmp_path, stubbed_steps):
+    result = run_job(
+        tmp_path,
+        youtube_url=None,
+        artist="Un autre artiste",
+        title="Un autre titre",
+        bypass_reliability_check=True,
+    )
+    assert result.status is TrackStatus.READY
 
 
 def test_existing_library_entry_is_not_overwritten(tmp_path, stubbed_steps):

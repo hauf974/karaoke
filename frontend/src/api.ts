@@ -4,7 +4,14 @@ export interface Me {
   role: Space;
 }
 
-export type ImportStatus = "pending" | "running" | "done" | "error" | "lyrics_missing";
+export type ImportStatus =
+  | "pending"
+  | "running"
+  | "done"
+  | "error"
+  | "lyrics_missing"
+  | "to_check"
+  | "blocked";
 
 export type SongRequestChannel = "admin" | "animator" | "client" | "batch";
 
@@ -48,6 +55,27 @@ export interface TrackSummary {
   duration_seconds: number;
   status: TrackStatus;
   has_lyrics: boolean;
+}
+
+export type TrackSource = "server_pipeline" | "local_bundle";
+
+export interface AdminTrack {
+  id: number;
+  artist: string;
+  title: string;
+  duration_seconds: number;
+  vocal_path: string;
+  instrumental_path: string;
+  lyrics_path: string | null;
+  status: TrackStatus;
+  source: TrackSource;
+  created_at: string;
+}
+
+export interface AdminTrackUpdate {
+  artist?: string;
+  title?: string;
+  status?: TrackStatus;
 }
 
 export interface ClientState {
@@ -104,7 +132,10 @@ export interface AdminSettings {
   next_singer_lead_seconds: number;
   waiting_screen_enabled: boolean;
   autonomous_mode: boolean;
+  alert_channel: AlertChannel;
 }
+
+export type AlertChannel = "none" | "email" | "telegram";
 
 export interface AdminSettingsUpdate {
   processing_location?: ProcessingLocation;
@@ -118,6 +149,7 @@ export interface AdminSettingsUpdate {
   next_singer_lead_seconds?: number;
   waiting_screen_enabled?: boolean;
   autonomous_mode?: boolean;
+  alert_channel?: AlertChannel;
 }
 
 export interface DisplaySettings {
@@ -208,6 +240,21 @@ export interface NextUp {
   singer_name: string;
 }
 
+async function throwForErrorResponse(response: Response): Promise<never> {
+  const text = await response.text();
+  // Les routes client (jalon 5) renvoient {"detail": {"code": "...", ...}}
+  // plutôt qu'un texte brut, pour que le front choisisse le message exact du
+  // cahier des charges sans dépendre du texte d'une exception serveur.
+  let detail: ApiErrorDetail | undefined;
+  try {
+    const parsed = JSON.parse(text) as { detail?: ApiErrorDetail };
+    detail = parsed.detail && typeof parsed.detail === "object" ? parsed.detail : undefined;
+  } catch {
+    detail = undefined;
+  }
+  throw new ApiError(response.status, text || response.statusText, detail);
+}
+
 async function request<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
@@ -220,21 +267,22 @@ async function request<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
-    const text = await response.text();
-    // Les routes client (jalon 5) renvoient {"detail": {"code": "...", ...}}
-    // plutôt qu'un texte brut, pour que le front choisisse le message exact du
-    // cahier des charges sans dépendre du texte d'une exception serveur.
-    let detail: ApiErrorDetail | undefined;
-    try {
-      const parsed = JSON.parse(text) as { detail?: ApiErrorDetail };
-      detail = parsed.detail && typeof parsed.detail === "object" ? parsed.detail : undefined;
-    } catch {
-      detail = undefined;
-    }
-    throw new ApiError(response.status, text || response.statusText, detail);
+    await throwForErrorResponse(response);
   }
   if (response.status === 204) {
     return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+// Envoi d'un fichier (bundle local, section 9) : FormData, jamais de
+// Content-Type manuel (le navigateur pose la frontière multipart lui-même).
+async function requestFile<T>(method: "POST", path: string, file: File, field: string): Promise<T> {
+  const formData = new FormData();
+  formData.append(field, file);
+  const response = await fetch(path, { method, credentials: "include", body: formData });
+  if (!response.ok) {
+    await throwForErrorResponse(response);
   }
   return (await response.json()) as T;
 }
@@ -264,8 +312,17 @@ export const api = {
   logout(space: Space): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>("POST", `/api/${space}/logout`);
   },
-  listImports(): Promise<ImportJob[]> {
-    return request<ImportJob[]>("GET", "/api/admin/imports?limit=30");
+  listImports(filters?: { status?: ImportStatus; channel?: SongRequestChannel }): Promise<
+    ImportJob[]
+  > {
+    const params = new URLSearchParams({ limit: "30" });
+    if (filters?.status) {
+      params.set("status", filters.status);
+    }
+    if (filters?.channel) {
+      params.set("channel", filters.channel);
+    }
+    return request<ImportJob[]>("GET", `/api/admin/imports?${params.toString()}`);
   },
   createImport(payload: ImportRequest): Promise<ImportJob> {
     return request<ImportJob>("POST", "/api/admin/imports", {
@@ -273,8 +330,46 @@ export const api = {
       ...payload,
     });
   },
+  createImportBatch(items: ImportRequest[]): Promise<ImportJob[]> {
+    return request<ImportJob[]>("POST", "/api/admin/imports/batch", { items });
+  },
+  retryImport(id: number): Promise<ImportJob> {
+    return request<ImportJob>("POST", `/api/admin/imports/${id}/retry`);
+  },
+  blockImport(id: number): Promise<ImportJob> {
+    return request<ImportJob>("POST", `/api/admin/imports/${id}/block`);
+  },
+  unblockImport(id: number): Promise<ImportJob> {
+    return request<ImportJob>("POST", `/api/admin/imports/${id}/unblock`);
+  },
+  deleteImport(id: number): Promise<void> {
+    return request<void>("DELETE", `/api/admin/imports/${id}`);
+  },
   listAgents(): Promise<LocalAgent[]> {
     return request<LocalAgent[]>("GET", "/api/admin/local-agents");
+  },
+  listAdminTracks(): Promise<AdminTrack[]> {
+    return request<AdminTrack[]>("GET", "/api/admin/library");
+  },
+  updateTrack(trackId: number, payload: AdminTrackUpdate): Promise<AdminTrack> {
+    return request<AdminTrack>("PUT", `/api/admin/library/tracks/${trackId}`, payload);
+  },
+  deleteTrack(trackId: number): Promise<void> {
+    return request<void>("DELETE", `/api/admin/library/tracks/${trackId}`);
+  },
+  replaceTrack(trackId: number, file: File): Promise<AdminTrack> {
+    return requestFile<AdminTrack>(
+      "POST",
+      `/api/admin/library/tracks/${trackId}/replace`,
+      file,
+      "bundle",
+    );
+  },
+  getLyricsContent(trackId: number): Promise<{ content: string }> {
+    return request<{ content: string }>("GET", `/api/admin/library/tracks/${trackId}/lyrics`);
+  },
+  updateLyricsContent(trackId: number, content: string): Promise<AdminTrack> {
+    return request<AdminTrack>("PUT", `/api/admin/library/tracks/${trackId}/lyrics`, { content });
   },
   getTrack(trackId: number): Promise<TrackSummary> {
     return request<TrackSummary>("GET", `/api/library/tracks/${trackId}`);
