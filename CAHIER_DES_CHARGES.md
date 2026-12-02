@@ -179,7 +179,7 @@ Sections distinctes, jamais tout sur une seule page (organisation proposée à a
 
 ## 14. Jalons de développement
 
-Le développement se fait en jalons ordonnés, un par session de Claude Code. Chaque jalon se termine par des tests automatiques et une démonstration avant de passer au suivant. L'application n'est utilisée en soirée qu'une fois tous les jalons terminés.
+Le développement se fait en jalons ordonnés, un par session de Claude Code. Chaque jalon se termine par des tests automatiques, puis une fusion dans la branche par défaut : la démonstration en navigateur réel n'est plus faite jalon par jalon, elle est regroupée en une seule passe une fois tous les jalons fonctionnels terminés (voir `CHECKLIST_HUMAINE.md` et `CLAUDE.md`, section « Méthode de travail »). L'application n'est utilisée en soirée qu'une fois tous les jalons terminés et cette checklist validée.
 
 1. Jalon 0, socle : dépôt, Docker Compose, backend FastAPI, base SQLite, front React, authentification de /admin et /remote, déploiement sur karaoke.ltn.re en suivant l'organisation des autres applications du serveur. **Fait.**
 2. Jalon 1, pipeline d'import : yt-dlp, normalisation à moins 12 LUFS, séparation voix et instrumental (Demucs mdx_extra_q), paroles synchronisées (LRCLIB), conteneur worker avec plafonds de ressources, section Import de l'administration, CLI `tools/local_import.py` qui envoie un bundle au serveur. **Code livré sur la branche jalon-1-pipeline. La démonstration de bout en bout sur le serveur de prod reste à faire ; elle ne conditionne pas la suite.**
@@ -187,7 +187,7 @@ Le développement se fait en jalons ordonnés, un par session de Claude Code. Ch
 4. Jalon 3, bibliothèque, recherche et lecture : recherche unique, écran plein écran, paroles sur trois lignes avec contour, fond animé, réglages audio en temps réel (voix, tonalité, vitesse), préchargement des pistes.
 5. Jalon 4, soirée, file et télécommande : ouverture et clôture, chanteurs, algorithme de file, mode animateur, boutons de la télécommande, signalement, écran d'attente, bandeau d'annonces, heure de fin.
 6. Jalon 5, mode autonome : QR code avec code de session, cookie d'appareil, limite par chanteur, refus des doublons, lien direct avec la file de demandes du jalon 2, message « prochainement disponible ».
-7. Jalon 6, administration et finitions : sections de l'administration, demandes à vérifier, édition des paroles, gestion des annonces, alertes par mail ou Telegram, lots de demandes, options de clôture, sauvegarde et restauration testées, soirée test à blanc.
+7. Jalon 6, administration et finitions : sections de l'administration, demandes à vérifier, édition des paroles, gestion des annonces, alertes par mail ou Telegram, lots de demandes, options de clôture, sauvegarde et restauration testées, soirée test à blanc. Décision du 2 décembre 2026 : la partie strictement fonctionnelle de ce jalon est développée normalement ; la mise en forme soignée (esthétique, ergonomie) est reportée après la validation complète de `CHECKLIST_HUMAINE.md`, au même titre que la passe de finition déjà prévue pour la télécommande.
 
 ## 15. Recommandations pour le développement avec Claude Code
 
