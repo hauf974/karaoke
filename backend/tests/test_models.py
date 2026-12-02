@@ -84,6 +84,17 @@ def test_import_job_defaults_to_pending(session):
     assert job.artist is None
     assert job.track_id is None
     assert job.created_at is not None
+    assert job.bypass_reliability_check is False
+    assert job.alerted is False
+
+
+def test_import_job_accepts_to_check_and_blocked(session):
+    session.add(ImportJob(artist="A", title="T", status=ImportStatus.TO_CHECK))
+    session.add(ImportJob(artist="A", title="T2", status=ImportStatus.BLOCKED))
+    session.commit()
+
+    statuses = {job.status for job in session.scalars(select(ImportJob))}
+    assert statuses == {ImportStatus.TO_CHECK, ImportStatus.BLOCKED}
 
 
 def test_import_job_links_to_track(session):

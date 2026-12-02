@@ -343,10 +343,48 @@ def test_fail_requires_a_message_and_ownership(admin):
     assert read_job(admin, job_id).status is ImportStatus.RUNNING
 
 
+def test_to_check_flags_the_job_and_releases_it(admin):
+    register(admin)
+    job_id = add_job(admin)
+    claim(admin)
+
+    response = admin.put(
+        f"{BASE}/{AGENT}/jobs/{job_id}/to-check",
+        json={"error_message": "Durée hors de la fourchette 2-8 minutes"},
+    )
+
+    assert response.status_code == 200
+    job = read_job(admin, job_id)
+    assert job.status is ImportStatus.TO_CHECK
+    assert job.error_message == "Durée hors de la fourchette 2-8 minutes"
+    assert (job.assigned_agent_id, job.locked_until) == (None, None)
+    assert claim(admin).status_code == 204
+
+
+def test_to_check_requires_a_message_and_ownership(admin):
+    register(admin)
+    register(admin, agent_id=OTHER, name="autre")
+    job_id = add_job(admin)
+    claim(admin)
+
+    assert admin.put(f"{BASE}/{AGENT}/jobs/{job_id}/to-check", json={}).status_code == 422
+    assert (
+        admin.put(
+            f"{BASE}/{OTHER}/jobs/{job_id}/to-check", json={"error_message": "x"}
+        ).status_code
+        == 409
+    )
+    assert read_job(admin, job_id).status is ImportStatus.RUNNING
+
+
 def test_job_routes_reject_anonymous(client):
     assert client.post(f"{BASE}/{AGENT}/claim-next").status_code == 401
     assert client.put(f"{BASE}/{AGENT}/jobs/1/renew-lock").status_code == 401
     assert client.put(f"{BASE}/{AGENT}/jobs/1/fail", json={"error_message": "x"}).status_code == 401
+    assert (
+        client.put(f"{BASE}/{AGENT}/jobs/1/to-check", json={"error_message": "x"}).status_code
+        == 401
+    )
 
 
 # --- Maintenance des verrous ------------------------------------------------------

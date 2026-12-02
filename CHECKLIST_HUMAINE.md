@@ -57,12 +57,23 @@ Jamais démontré en navigateur réel ni avec un vrai téléphone.
 
 ## Jalon 6 : administration et finitions (partie fonctionnelle)
 
-À détailler au fil du développement de ce jalon. Voir `TODO.md` pour le détail courant.
+Jamais démontré en navigateur réel, ni avec un vrai agent de traitement sur une vidéo refusée.
 
-- [ ] Sections de l'administration : demandes à vérifier, édition des paroles et de leur synchronisation, gestion des annonces, configuration du canal d'alerte, préparation de lots de demandes, options de clôture.
-- [ ] Alertes par mail ou Telegram : une alerte part réellement en cas de demande en erreur, de demandes en vérification, ou d'absence d'agent connecté.
-- [ ] Sauvegarde et restauration : une sauvegarde produite par les scripts existants du serveur permet de restaurer la bibliothèque et la base.
+- [ ] Section Bibliothèque de `/admin` : la liste des pistes s'affiche, éditer l'artiste ou le titre d'une piste fonctionne, supprimer une piste la retire de la liste et de la file de la soirée ouverte si elle n'y est pas active.
+- [ ] Supprimer une piste encore active dans la file de la soirée ouverte : refusé avec un message clair ; la retirer de la file d'abord, puis la suppression doit passer.
+- [ ] Remplacer une version ratée (bouton « Remplacer », envoi d'un bundle `.zip`) : les nouveaux fichiers audio sont bien ceux joués ensuite, l'identifiant de piste ne change pas (vérifier qu'une entrée de file existante vers cette piste reste valide).
+- [ ] Éditer les paroles d'une piste en LRC brut depuis `/admin`, enregistrer, puis vérifier sur `/screen` que les nouvelles paroles s'affichent correctement synchronisées.
+- [ ] Page Demandes : filtrer par statut et par canal, vérifier que la liste affichée correspond bien au filtre.
+- [ ] Demander un titre dont la vidéo trouvée ne correspond manifestement pas (test réel, pas automatisé) : la demande doit passer en « à vérifier », pas en erreur, sans avoir lancé Demucs (vérifier dans les journaux de l'agent que l'étape de séparation n'a pas démarré).
+- [ ] Depuis une demande « à vérifier », cliquer « Relancer » : le traitement reprend et va jusqu'au bout cette fois (contournement du contrôle de fiabilité).
+- [ ] Bloquer une demande en attente, vérifier qu'aucun agent ne la prend ; la débloquer, vérifier qu'elle est reprise normalement.
+- [ ] Retirer une demande : elle disparaît définitivement de la liste.
+- [ ] Lot de demandes hors soirée : coller plusieurs lignes (mélange d'adresses et de « Artiste - Titre ») dans la zone de texte, vérifier que toutes les demandes créées apparaissent sous le canal « Lot ».
+- [ ] Canal d'alerte : configurer un vrai jeton Telegram ou un vrai compte SMTP dans `.env` du serveur de dev, activer le canal correspondant dans `/admin`, puis provoquer une demande en erreur ou l'absence d'agent connecté avec des demandes en attente : vérifier qu'un message arrive réellement (Telegram ou boîte mail). Jamais testé avec un vrai envoi réseau, seulement avec un expéditeur simulé dans les tests automatiques.
+- [ ] Vérifier qu'une deuxième demande en erreur n'envoie pas une deuxième alerte en boucle (une seule alerte par demande), et que l'alerte « aucun agent connecté » ne se répète pas plus d'une fois toutes les trente minutes.
+- [ ] Sauvegarde et restauration : une sauvegarde produite par les scripts existants du serveur permet de restaurer la bibliothèque et la base. Aucun code de ce dépôt n'intervient ici, seule une vérification opérationnelle sur le serveur.
 - [ ] Soirée test à blanc, circuit complet (PC du kiosque, multiplexeur HDMI, son, télécommande sur le Wi-Fi local), sans public.
+- [ ] Options de clôture de soirée (section 11) : aucune option nouvelle n'a été ajoutée au-delà de la clôture manuelle et automatique à douze heures, déjà couvertes au jalon 4. À revoir avec Arnaud s'il souhaite quelque chose de plus précis ici.
 
 ---
 

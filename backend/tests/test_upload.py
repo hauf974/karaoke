@@ -65,6 +65,13 @@ def upload(client, content: bytes, field="bundle", job_id=None):
     )
 
 
+def replace(client, track_id: int, content: bytes, field="bundle"):
+    return client.post(
+        f"/api/admin/library/tracks/{track_id}/replace",
+        files={field: ("bundle.zip", content, "application/zip")},
+    )
+
+
 def stored_tracks(client) -> list[Track]:
     with client.app.state.session_factory() as session:
         return list(session.scalars(select(Track)))
@@ -282,3 +289,72 @@ def test_upload_without_job_id_leaves_other_jobs_alone(admin, opus_bytes):
 
     job = stored_job(admin, job_id)
     assert (job.status, job.track_id) == (ImportStatus.RUNNING, None)
+
+
+def test_replace_track_overwrites_audio_and_duration(admin, settings, tmp_path):
+    original_audio = make_opus(tmp_path / "orig.opus", seconds=3.0)
+    created = upload(
+        admin, make_bundle(original_audio, metadata={**METADATA, "duration_seconds": 3.0})
+    ).json()
+    track_id = created["id"]
+
+    new_audio = make_opus(tmp_path / "new.opus", seconds=5.0)
+    response = replace(
+        admin, track_id, make_bundle(new_audio, metadata={**METADATA, "duration_seconds": 5.0})
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == track_id
+    assert body["duration_seconds"] == pytest.approx(5.0, abs=0.3)
+    assert (settings.library_dir / body["vocal_path"]).read_bytes() == new_audio
+    assert len(stored_tracks(admin)) == 1
+
+
+def test_replace_track_keeps_existing_lyrics_when_bundle_has_none(admin, opus_bytes):
+    created = upload(admin, make_bundle(opus_bytes, lyrics=True)).json()
+
+    response = replace(admin, created["id"], make_bundle(opus_bytes, lyrics=False))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["lyrics_path"] == created["lyrics_path"]
+
+
+def test_replace_track_adds_lyrics_when_bundle_has_some(admin, opus_bytes):
+    created = upload(admin, make_bundle(opus_bytes, lyrics=False)).json()
+    assert created["status"] == "lyrics_missing"
+
+    response = replace(admin, created["id"], make_bundle(opus_bytes, lyrics=True))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["lyrics_path"] is not None
+
+
+def test_replace_track_rejects_mismatched_metadata(admin, opus_bytes):
+    created = upload(admin, make_bundle(opus_bytes)).json()
+
+    response = replace(
+        admin,
+        created["id"],
+        make_bundle(opus_bytes, metadata={**METADATA, "artist": "Autre artiste"}),
+    )
+
+    assert response.status_code == 422
+    assert stored_tracks(admin)[0].artist == "Édith Piaf"
+
+
+def test_replace_track_unknown(admin, opus_bytes):
+    assert replace(admin, 999, make_bundle(opus_bytes)).status_code == 404
+
+
+def test_replace_track_rejects_corrupted_zip(admin, opus_bytes):
+    created = upload(admin, make_bundle(opus_bytes)).json()
+
+    response = replace(admin, created["id"], b"pas un zip")
+
+    assert response.status_code == 422
+    assert stored_tracks(admin)[0].id == created["id"]

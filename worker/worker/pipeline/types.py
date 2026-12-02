@@ -9,6 +9,9 @@ class PipelineInput:
     youtube_url: str | None
     artist: str | None
     title: str | None
+    # Contournement du contrôle de fiabilité (section 5, jalon 6), posé par
+    # l'administrateur en relançant une demande « à vérifier ».
+    bypass_reliability_check: bool = False
 
 
 @dataclass(frozen=True)

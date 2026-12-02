@@ -34,6 +34,11 @@ DEFAULT_WAITING_SCREEN_ENABLED = True
 # Mode autonome (section 9), reporté depuis le jalon 4 : le QR code et
 # l'interface client ne sont actifs que si ce réglage est activé.
 DEFAULT_AUTONOMOUS_MODE = False
+# Canal d'alerte (section 6.4, section 9) : un seul actif à la fois. Les
+# paramètres propres à chaque canal (jetons, SMTP) viennent de l'environnement
+# (backend/app/config.py), jamais de ce réglage.
+AlertChannel = Literal["none", "email", "telegram"]
+DEFAULT_ALERT_CHANNEL: AlertChannel = "none"
 
 
 class SettingsRead(BaseModel):
@@ -48,6 +53,7 @@ class SettingsRead(BaseModel):
     next_singer_lead_seconds: int
     waiting_screen_enabled: bool
     autonomous_mode: bool
+    alert_channel: AlertChannel
 
 
 class SettingsUpdate(BaseModel):
@@ -62,6 +68,7 @@ class SettingsUpdate(BaseModel):
     next_singer_lead_seconds: int | None = Field(default=None, ge=0)
     waiting_screen_enabled: bool | None = None
     autonomous_mode: bool | None = None
+    alert_channel: AlertChannel | None = None
 
 
 def _read_bool(session: Session, key: str, default: bool) -> bool:
@@ -110,6 +117,7 @@ def read_settings(session: Session) -> SettingsRead:
             session, "waiting_screen_enabled", DEFAULT_WAITING_SCREEN_ENABLED
         ),
         autonomous_mode=_read_bool(session, "autonomous_mode", DEFAULT_AUTONOMOUS_MODE),
+        alert_channel=_read_str(session, "alert_channel", DEFAULT_ALERT_CHANNEL),
     )
 
 
@@ -193,6 +201,9 @@ def update_settings_values(
         session.merge(
             KeyValue(key="autonomous_mode", value="true" if payload.autonomous_mode else "false")
         )
+        changed = True
+    if payload.alert_channel is not None:
+        session.merge(KeyValue(key="alert_channel", value=payload.alert_channel))
         changed = True
     if changed:
         session.commit()

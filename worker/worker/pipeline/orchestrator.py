@@ -11,6 +11,7 @@ from .download import DownloadResult, download_audio
 from .library import slugify
 from .lyrics import fetch_lyrics
 from .normalize import normalize
+from .reliability import check_reliability
 from .separate import separate
 from .types import PipelineInput, PipelineResult
 
@@ -69,13 +70,25 @@ def run(
             job_id, downloaded.uploader, downloaded.title, downloaded.duration_seconds,
         )
 
+        artist, title = resolve_metadata(pipeline_input, downloaded)
+
+        # Section 5 : ne s'applique qu'aux demandes résolues par recherche, pas à
+        # un import par URL explicite (vidéo déjà choisie), ni quand
+        # l'administrateur a forcé le passage après avoir vérifié lui-même.
+        if pipeline_input.youtube_url is None and not pipeline_input.bypass_reliability_check:
+            check_reliability(
+                video_title=downloaded.title or "",
+                duration_seconds=float(downloaded.duration_seconds or 0),
+                requested_artist=artist,
+                requested_title=title,
+            )
+
         with timed(job_id, "normalize", on_step):
             normalized = normalize(downloaded.wav_path, workdir / "normalized.wav")
 
         with timed(job_id, "separate", on_step):
             stems = separate(normalized, workdir / "stems", torch_threads=torch_threads)
 
-        artist, title = resolve_metadata(pipeline_input, downloaded)
         destination = free_directory(library_dir, artist, title, job_id)
         destination.mkdir(parents=True)
         shutil.move(stems.vocal_path, destination / "vocal.opus")
