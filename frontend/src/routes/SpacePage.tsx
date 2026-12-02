@@ -8,7 +8,9 @@ import { PlaybackControls } from "../components/PlaybackControls";
 import { QueueList } from "../components/QueueList";
 import { usePlayback } from "../player/usePlayback";
 import { AgentsSection } from "./AgentsSection";
+import { AnnouncementsSection } from "./AnnouncementsSection";
 import { AudioEffectsSection } from "./AudioEffectsSection";
+import { ModeSection } from "./ModeSection";
 import { RequestsSection } from "./RequestsSection";
 
 interface Props {
@@ -51,8 +53,10 @@ function Connected({
       <p>Session {space} ouverte.</p>
       {space === "admin" ? (
         <>
+          <ModeSection />
           <RequestsSection />
           <AgentsSection />
+          <AnnouncementsSection />
           <AudioEffectsSection />
         </>
       ) : (

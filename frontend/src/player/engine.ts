@@ -126,6 +126,14 @@ export class PlayerEngine {
     return positionAt(this.timebase, this.ctx.currentTime);
   }
 
+  /** Durée de la piste décodée (secondes), 0 si rien n'est encore décodé. */
+  get duration(): number {
+    if (!this.vocalBuffer || !this.instrumentalBuffer) {
+      return 0;
+    }
+    return Math.min(this.vocalBuffer.duration, this.instrumentalBuffer.duration);
+  }
+
   async decode(bytes: TrackBytes): Promise<void> {
     // `decodeAudioData` détache le buffer qu'on lui passe : toujours une copie.
     const [vocal, instrumental] = await Promise.all([

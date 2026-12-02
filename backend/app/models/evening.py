@@ -43,6 +43,10 @@ class Singer(Base):
     evening_id: Mapped[int] = mapped_column(ForeignKey("evenings.id"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    # Identifiant d'appareil, propre au mode autonome (section 4) : nul pour un
+    # chanteur créé par l'animateur. La rotation de la file se fait sur ce champ,
+    # pas sur `name`, pour que deux clients du même prénom restent distincts.
+    device_id: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
 
 
 class QueueEntry(Base):

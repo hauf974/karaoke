@@ -24,6 +24,7 @@ def test_queue_routes_require_open_evening(remote):
     assert remote.get(SINGERS_URL).status_code == 404
     assert remote.get(QUEUE_URL).status_code == 404
     assert remote.post(QUEUE_URL, json={"track_id": 1, "singer_name": "Kevin"}).status_code == 404
+    assert remote.get(f"{QUEUE_URL}/next").status_code == 404
 
 
 def test_actions_reject_anonymous(client):
@@ -31,6 +32,7 @@ def test_actions_reject_anonymous(client):
     assert client.get(QUEUE_URL).status_code == 401
     assert client.post(QUEUE_URL, json={"track_id": 1, "singer_name": "Kevin"}).status_code == 401
     assert client.post(f"{QUEUE_URL}/advance").status_code == 401
+    assert client.get(f"{QUEUE_URL}/next").status_code == 401
 
 
 def test_add_to_queue_creates_entry_and_singer(evening, make_track):
@@ -155,13 +157,100 @@ def test_advance_picks_first_waiting_entry(evening, make_track):
     assert body["queue_entry_id"] == entry["id"]
     assert body["track_id"] == entry["track_id"]
 
+    # Bloc E : l'enchaînement démarre lui-même la lecture, que ce soit le
+    # bouton manuel de la télécommande ou l'écran qui le déclenche.
     playback = evening.get("/api/playback").json()
     assert playback["track_id"] == entry["track_id"]
-    assert playback["playing"] is False
+    assert playback["playing"] is True
 
     # L'entrée en cours de lecture ne fait plus partie de la file d'attente
     # affichée (seules waiting et on_hold y figurent).
     assert evening.get(QUEUE_URL).json() == []
+
+
+def test_advance_respecting_stop_flag_pauses_without_consuming_the_queue(evening, make_track):
+    entry = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+    evening.post(f"{EVENING_URL}/stop-after-current", json={"enabled": True})
+
+    response = evening.post(f"{QUEUE_URL}/advance", json={"respect_stop_flag": True})
+    assert response.status_code == 200
+    assert response.json() == {"track_id": None, "queue_entry_id": None}
+
+    playback = evening.get("/api/playback").json()
+    assert playback["track_id"] == entry["track_id"]
+    assert playback["playing"] is False
+
+    # Rien n'a été consommé : le drapeau reste posé, l'évènement est repris
+    # tel quel par un appui ultérieur sur « Chanson suivante ».
+    assert evening.get(EVENING_URL).json()["stop_after_current"] is True
+
+
+def test_advance_without_respect_stop_flag_ignores_the_flag(evening, make_track):
+    first = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    second = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+    evening.post(f"{EVENING_URL}/stop-after-current", json={"enabled": True})
+
+    response = evening.post(f"{QUEUE_URL}/advance")
+    assert response.json()["queue_entry_id"] == second["id"]
+    assert evening.get("/api/playback").json()["playing"] is True
+    assert evening.get(EVENING_URL).json()["stop_after_current"] is False
+    assert first["id"] not in {e["id"] for e in evening.get(QUEUE_URL).json()}
+
+
+def test_advance_rejects_mismatched_expected_entry_id(evening, make_track):
+    entry = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+
+    response = evening.post(
+        f"{QUEUE_URL}/advance", json={"expected_entry_id": entry["id"] + 999}
+    )
+    assert response.status_code == 409
+    # Rien n'a changé : l'entrée promue plus tôt reste en lecture.
+    assert evening.get("/api/playback").json()["track_id"] == entry["track_id"]
+
+
+def test_advance_accepts_matching_expected_entry_id(evening, make_track):
+    first = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    second = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+
+    response = evening.post(
+        f"{QUEUE_URL}/advance", json={"expected_entry_id": first["id"]}
+    )
+    assert response.status_code == 200
+    assert response.json()["queue_entry_id"] == second["id"]
+
+
+def test_get_queue_next_reflects_pick_next_order(evening, make_track):
+    assert evening.get(f"{QUEUE_URL}/next").json() is None
+
+    first = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Julie"})
+
+    next_up = evening.get(f"{QUEUE_URL}/next").json()
+    assert next_up == {
+        "queue_entry_id": first["id"],
+        "track_id": first["track_id"],
+        "artist": first["artist"],
+        "title": first["title"],
+        "singer_name": "Kevin",
+    }
 
 
 def test_advance_marks_previous_entry_done_and_frees_the_limit(evening, make_track):

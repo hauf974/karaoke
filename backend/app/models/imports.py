@@ -59,3 +59,9 @@ class ImportJob(Base):
     attempts: Mapped[int] = mapped_column(
         default=0, server_default=text("0")
     )
+    # Appareil client à l'origine de la demande (section 5, mode autonome) : nul
+    # pour les autres canaux. Sert à afficher « mes demandes en cours » côté
+    # client, pas une clé étrangère (l'appareil n'est pas une entité en base).
+    requested_by_device_id: Mapped[str | None] = mapped_column(
+        String(64), default=None, index=True
+    )

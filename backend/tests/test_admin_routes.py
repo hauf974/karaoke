@@ -176,6 +176,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_write_then_read(self, admin):
@@ -189,6 +195,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "server",
@@ -196,6 +208,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
         admin.put("/api/admin/settings", json={"processing_location": "local"})
@@ -205,6 +223,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_value_out_of_domain(self, admin):
@@ -218,6 +242,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_empty_update_changes_nothing(self, admin):
@@ -229,6 +259,12 @@ class TestSettings:
             "queue_sort_algorithm": "equite_jamais_chante",
             "queue_limit_per_singer": 3,
             "inter_song_wait_seconds": 5,
+            "banner_enabled": True,
+            "announcement_display_seconds": 10,
+            "announcement_pause_seconds": 20,
+            "next_singer_lead_seconds": 30,
+            "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_queue_settings_are_written_and_read_back(self, admin):
@@ -261,3 +297,55 @@ class TestSettings:
 
         admin.put("/api/admin/settings", json={"audio_effects_enabled": False})
         assert admin.get("/api/admin/settings").json()["audio_effects_enabled"] is False
+
+    def test_autonomous_mode_is_written_and_read_back(self, admin):
+        response = admin.put("/api/admin/settings", json={"autonomous_mode": True})
+        assert response.status_code == 200
+        assert response.json()["autonomous_mode"] is True
+        assert admin.get("/api/admin/settings").json()["autonomous_mode"] is True
+
+        admin.put("/api/admin/settings", json={"autonomous_mode": False})
+        assert admin.get("/api/admin/settings").json()["autonomous_mode"] is False
+
+    def test_display_settings_are_written_and_read_back(self, admin):
+        response = admin.put(
+            "/api/admin/settings",
+            json={
+                "banner_enabled": False,
+                "announcement_display_seconds": 8,
+                "announcement_pause_seconds": 15,
+                "next_singer_lead_seconds": 20,
+                "waiting_screen_enabled": False,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["banner_enabled"] is False
+        assert body["announcement_display_seconds"] == 8
+        assert body["announcement_pause_seconds"] == 15
+        assert body["next_singer_lead_seconds"] == 20
+        assert body["waiting_screen_enabled"] is False
+
+        reread = admin.get("/api/admin/settings").json()
+        assert reread["banner_enabled"] is False
+        assert reread["announcement_display_seconds"] == 8
+        assert reread["waiting_screen_enabled"] is False
+
+    def test_announcement_display_seconds_rejects_zero(self, admin):
+        response = admin.put(
+            "/api/admin/settings", json={"announcement_display_seconds": 0}
+        )
+        assert response.status_code == 422
+
+    def test_announcement_pause_seconds_allows_zero(self, admin):
+        response = admin.put(
+            "/api/admin/settings", json={"announcement_pause_seconds": 0}
+        )
+        assert response.status_code == 200
+        assert response.json()["announcement_pause_seconds"] == 0
+
+    def test_next_singer_lead_seconds_rejects_negative(self, admin):
+        response = admin.put(
+            "/api/admin/settings", json={"next_singer_lead_seconds": -1}
+        )
+        assert response.status_code == 422

@@ -3,6 +3,7 @@
 # `from app.models import ...` dans les deux conteneurs. Ce paquet ne doit
 # donc jamais importer autre chose que SQLAlchemy et la bibliothèque standard.
 from .agents import LocalAgent
+from .announcements import Announcement
 from .base import Base
 from .evening import Evening, EveningStatus, QueueEntry, QueueStatus, Singer
 from .imports import ImportChannel, ImportJob, ImportStatus
@@ -10,6 +11,7 @@ from .settings import KeyValue
 from .tracks import Track, TrackSource, TrackStatus
 
 __all__ = [
+    "Announcement",
     "Base",
     "Evening",
     "EveningStatus",

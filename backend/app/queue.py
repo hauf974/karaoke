@@ -34,13 +34,54 @@ def get_open_evening(session: Session) -> Evening | None:
 
 
 def get_or_create_singer(session: Session, evening: Evening, name: str) -> Singer:
+    """Chanteur créé par l'animateur (section 2), sans identifiant d'appareil.
+
+    Le mode autonome (section 4) permet à deux clients de partager le même
+    prénom : plusieurs lignes `Singer` peuvent donc porter le même nom dans la
+    même soirée. Seul un chanteur déjà créé par l'animateur (`device_id` nul)
+    est réutilisé, jamais celui d'un client, pour ne pas mélanger leurs
+    rotations respectives ; `.first()` plutôt que `.one_or_none()` pour rester
+    déterministe même si l'invariant venait à être violé.
+    """
     name = name.strip()
     existing = session.scalars(
-        select(Singer).where(Singer.evening_id == evening.id, Singer.name == name)
-    ).one_or_none()
+        select(Singer)
+        .where(
+            Singer.evening_id == evening.id,
+            Singer.name == name,
+            Singer.device_id.is_(None),
+        )
+        .order_by(Singer.id)
+    ).first()
     if existing is not None:
         return existing
     singer = Singer(evening_id=evening.id, name=name)
+    session.add(singer)
+    session.flush()
+    return singer
+
+
+def find_singer_by_device(session: Session, evening: Evening, device_id: str) -> Singer | None:
+    return session.scalars(
+        select(Singer).where(Singer.evening_id == evening.id, Singer.device_id == device_id)
+    ).one_or_none()
+
+
+def register_client_singer(
+    session: Session, evening: Evening, *, device_id: str, name: str
+) -> Singer:
+    """Inscription d'un client en mode autonome (section 4).
+
+    L'identité de rotation est l'appareil, pas le prénom saisi : un appareil déjà
+    connu dans cette soirée est retrouvé et simplement renommé si besoin, jamais
+    dupliqué. Une nouvelle soirée (code de session différent) ne retrouve aucune
+    ligne et déclenche une nouvelle inscription, par construction.
+    """
+    existing = find_singer_by_device(session, evening, device_id)
+    if existing is not None:
+        existing.name = name.strip()
+        return existing
+    singer = Singer(evening_id=evening.id, name=name.strip(), device_id=device_id)
     session.add(singer)
     session.flush()
     return singer

@@ -49,11 +49,19 @@ _SCHEMA_MIGRATIONS: dict[str, tuple[tuple[str, str, str | None], ...]] = {
         ("assigned_agent_id", "VARCHAR(64)", "ix_import_jobs_assigned_agent_id"),
         ("locked_until", "DATETIME", "ix_import_jobs_locked_until"),
         ("attempts", "INTEGER NOT NULL DEFAULT 0", None),
+        (
+            "requested_by_device_id",
+            "VARCHAR(64)",
+            "ix_import_jobs_requested_by_device_id",
+        ),
     ),
     "tracks": (
         ("artist_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_artist_folded"),
         ("title_folded", "VARCHAR(255) NOT NULL DEFAULT ''", "ix_tracks_title_folded"),
         ("lyrics_offset_ms", "INTEGER NOT NULL DEFAULT 0", None),
+    ),
+    "singers": (
+        ("device_id", "VARCHAR(64)", "ix_singers_device_id"),
     ),
 }
 

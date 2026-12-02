@@ -10,6 +10,7 @@ from app.queue import (
     QueueLimitError,
     add_to_queue,
     build_order,
+    find_singer_by_device,
     get_or_create_singer,
     hold,
     mark_done,
@@ -18,6 +19,7 @@ from app.queue import (
     pick_next,
     pin,
     postpone,
+    register_client_singer,
     remove,
     resume,
     songs_sung_counts,
@@ -70,6 +72,64 @@ def test_get_or_create_singer_strips_whitespace(session):
     first = get_or_create_singer(session, evening, "Kevin")
     second = get_or_create_singer(session, evening, "  Kevin  ")
     assert first.id == second.id
+
+
+def test_register_client_singer_creates_distinct_singers_for_same_name(session):
+    evening = make_evening(session)
+    first = register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    second = register_client_singer(session, evening, device_id="appareil-2", name="Marie")
+    assert first.id != second.id
+    assert first.device_id == "appareil-1"
+    assert second.device_id == "appareil-2"
+
+
+def test_register_client_singer_reuses_same_device(session):
+    evening = make_evening(session)
+    first = register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    second = register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    assert first.id == second.id
+
+
+def test_register_client_singer_renames_on_rejoin(session):
+    evening = make_evening(session)
+    first = register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    renamed = register_client_singer(session, evening, device_id="appareil-1", name="Marie2")
+    assert first.id == renamed.id
+    assert renamed.name == "Marie2"
+
+
+def test_find_singer_by_device_scopes_to_evening(session):
+    first_evening = make_evening(session)
+    register_client_singer(session, first_evening, device_id="appareil-1", name="Marie")
+    second_evening = Evening(session_code="EFGH5678", status=EveningStatus.OPEN)
+    session.add(second_evening)
+    session.flush()
+    assert find_singer_by_device(session, second_evening, "appareil-1") is None
+
+
+def test_get_or_create_singer_does_not_collide_with_client_singers_of_same_name(session):
+    evening = make_evening(session)
+    client_one = register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    client_two = register_client_singer(session, evening, device_id="appareil-2", name="Marie")
+    # Même nom porté par deux chanteurs d'appareils différents : l'animateur doit
+    # pouvoir sélectionner « Marie » sans provoquer de MultipleResultsFound. Un
+    # chanteur distinct, sans appareil, est créé plutôt que de réutiliser celui
+    # d'un client (leurs rotations ne doivent jamais se mélanger).
+    animator_singer = get_or_create_singer(session, evening, "Marie")
+    assert animator_singer.id not in (client_one.id, client_two.id)
+    assert animator_singer.device_id is None
+
+
+def test_get_or_create_singer_prefers_singer_without_device(session):
+    evening = make_evening(session)
+    register_client_singer(session, evening, device_id="appareil-1", name="Marie")
+    animator_singer = get_or_create_singer(session, evening, "Marie")
+    # Sans chanteur animateur déjà nommé « Marie », un nouveau est créé plutôt
+    # que de réutiliser celui d'un client : la file comptabilise séparément la
+    # rotation du client et celle d'un éventuel animateur portant le même nom.
+    assert animator_singer.device_id is None
+    second_call = get_or_create_singer(session, evening, "Marie")
+    assert second_call.id == animator_singer.id
 
 
 def test_add_to_queue_creates_waiting_entry(session):

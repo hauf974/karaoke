@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .models import Evening, EveningStatus, QueueEntry, QueueStatus, Track
 from .models.base import utcnow
-from .playback import LoadCommand, PlaybackHub, StopCommand
+from .playback import LoadCommand, PauseCommand, PlaybackHub, PlayCommand, StopCommand
 from .queue import get_open_evening, mark_done, mark_playing, ordered_queue, pick_next
 
 # Le karaoké ne démarre jamais avant 20 h et l'établissement ferme à 2 h :
@@ -130,9 +130,11 @@ async def advance_evening(
     passage (``respect_stop_flag=False``). Le déclenchement automatique à la
     fin naturelle d'une chanson (bloc E) respecte en revanche le drapeau
     d'arrêt différé posé par « arrêt à la fin de la chanson en cours »
-    (section 8).
+    (section 8) : la chanson en cours reste ``playing``, rien n'est consommé
+    dans la file, l'écran se met simplement en pause (« pause sur place »).
     """
     if respect_stop_flag and evening.stop_after_current:
+        await hub.apply_command(PauseCommand(), sender=None)
         return None
 
     current = session.scalars(
@@ -151,6 +153,7 @@ async def advance_evening(
 
     if next_entry is not None:
         await hub.apply_command(LoadCommand(track_id=next_entry.track_id), sender=None)
+        await hub.apply_command(PlayCommand(), sender=None)
     else:
         await hub.apply_command(StopCommand(), sender=None)
     return next_entry

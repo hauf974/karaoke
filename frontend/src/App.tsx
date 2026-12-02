@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from "react-router-dom";
+import { JoinPage } from "./routes/JoinPage";
 import { ScreenPage } from "./routes/ScreenPage";
 import { SpacePage } from "./routes/SpacePage";
 
@@ -9,6 +10,7 @@ export function App() {
       <Route path="/admin" element={<SpacePage space="admin" title="Administration" />} />
       <Route path="/remote" element={<SpacePage space="remote" title="Télécommande" />} />
       <Route path="/screen" element={<ScreenPage />} />
+      <Route path="/join" element={<JoinPage />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

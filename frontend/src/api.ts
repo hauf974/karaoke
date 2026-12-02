@@ -50,6 +50,34 @@ export interface TrackSummary {
   has_lyrics: boolean;
 }
 
+export interface ClientState {
+  autonomous_mode: boolean;
+  evening_open: boolean;
+  accepting: boolean;
+  registered: boolean;
+  singer_name: string | null;
+}
+
+export interface ClientQueueEntry {
+  id: number;
+  status: QueueEntryStatus;
+  track_id: number;
+  artist: string;
+  title: string;
+  duration_seconds: number;
+}
+
+export interface ClientRequest {
+  id: number;
+  artist: string | null;
+  title: string | null;
+}
+
+export interface ClientMine {
+  queue: ClientQueueEntry[];
+  requests: ClientRequest[];
+}
+
 export interface LyricsLine {
   time: number;
   text: string;
@@ -70,6 +98,12 @@ export interface AdminSettings {
   queue_sort_algorithm: QueueSortAlgorithm;
   queue_limit_per_singer: number;
   inter_song_wait_seconds: number;
+  banner_enabled: boolean;
+  announcement_display_seconds: number;
+  announcement_pause_seconds: number;
+  next_singer_lead_seconds: number;
+  waiting_screen_enabled: boolean;
+  autonomous_mode: boolean;
 }
 
 export interface AdminSettingsUpdate {
@@ -78,6 +112,51 @@ export interface AdminSettingsUpdate {
   queue_sort_algorithm?: QueueSortAlgorithm;
   queue_limit_per_singer?: number;
   inter_song_wait_seconds?: number;
+  banner_enabled?: boolean;
+  announcement_display_seconds?: number;
+  announcement_pause_seconds?: number;
+  next_singer_lead_seconds?: number;
+  waiting_screen_enabled?: boolean;
+  autonomous_mode?: boolean;
+}
+
+export interface DisplaySettings {
+  inter_song_wait_seconds: number;
+  banner_enabled: boolean;
+  announcement_display_seconds: number;
+  announcement_pause_seconds: number;
+  next_singer_lead_seconds: number;
+  waiting_screen_enabled: boolean;
+  autonomous_mode: boolean;
+  session_code: string | null;
+}
+
+export interface Announcement {
+  id: number;
+  text: string;
+  active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  created_at: string;
+}
+
+export interface AnnouncementCreate {
+  text: string;
+  active?: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+
+export interface AnnouncementUpdate {
+  text?: string;
+  active?: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+
+export interface AnnouncementPublic {
+  id: number;
+  text: string;
 }
 
 export interface EveningState {
@@ -116,6 +195,19 @@ export interface AdvanceResult {
   queue_entry_id: number | null;
 }
 
+export interface AdvancePayload {
+  respect_stop_flag?: boolean;
+  expected_entry_id?: number | null;
+}
+
+export interface NextUp {
+  queue_entry_id: number;
+  track_id: number;
+  artist: string;
+  title: string;
+  singer_name: string;
+}
+
 async function request<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
@@ -128,8 +220,18 @@ async function request<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
-    const detail = await response.text();
-    throw new ApiError(response.status, detail || response.statusText);
+    const text = await response.text();
+    // Les routes client (jalon 5) renvoient {"detail": {"code": "...", ...}}
+    // plutôt qu'un texte brut, pour que le front choisisse le message exact du
+    // cahier des charges sans dépendre du texte d'une exception serveur.
+    let detail: ApiErrorDetail | undefined;
+    try {
+      const parsed = JSON.parse(text) as { detail?: ApiErrorDetail };
+      detail = parsed.detail && typeof parsed.detail === "object" ? parsed.detail : undefined;
+    } catch {
+      detail = undefined;
+    }
+    throw new ApiError(response.status, text || response.statusText, detail);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -137,9 +239,18 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export interface ApiErrorDetail {
+  code?: string;
+  [key: string]: unknown;
+}
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public detail?: ApiErrorDetail) {
     super(message);
+  }
+
+  get code(): string | undefined {
+    return this.detail?.code;
   }
 }
 
@@ -242,7 +353,47 @@ export const api = {
   unpinQueueEntry(entryId: number): Promise<QueueEntry> {
     return request<QueueEntry>("DELETE", `/api/remote/queue/${entryId}/position`);
   },
-  advanceQueue(): Promise<AdvanceResult> {
-    return request<AdvanceResult>("POST", "/api/remote/queue/advance");
+  advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
+    return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);
+  },
+  getNextUp(): Promise<NextUp | null> {
+    return request<NextUp | null>("GET", "/api/remote/queue/next");
+  },
+  listAnnouncements(): Promise<Announcement[]> {
+    return request<Announcement[]>("GET", "/api/admin/announcements");
+  },
+  createAnnouncement(payload: AnnouncementCreate): Promise<Announcement> {
+    return request<Announcement>("POST", "/api/admin/announcements", payload);
+  },
+  updateAnnouncement(id: number, payload: AnnouncementUpdate): Promise<Announcement> {
+    return request<Announcement>("PUT", `/api/admin/announcements/${id}`, payload);
+  },
+  deleteAnnouncement(id: number): Promise<void> {
+    return request<void>("DELETE", `/api/admin/announcements/${id}`);
+  },
+  getDisplaySettings(): Promise<DisplaySettings> {
+    return request<DisplaySettings>("GET", "/api/remote/display-settings");
+  },
+  getActiveAnnouncements(): Promise<AnnouncementPublic[]> {
+    return request<AnnouncementPublic[]>("GET", "/api/remote/announcements");
+  },
+  getClientState(): Promise<ClientState> {
+    return request<ClientState>("GET", "/api/client/state");
+  },
+  joinClient(code: string, name: string): Promise<ClientState> {
+    return request<ClientState>("POST", "/api/client/join", { code, name });
+  },
+  searchClientTracks(query: string): Promise<TrackSummary[]> {
+    const params = new URLSearchParams({ q: query, limit: "20" });
+    return request<TrackSummary[]>("GET", `/api/client/tracks?${params.toString()}`);
+  },
+  addToClientQueue(trackId: number): Promise<ClientQueueEntry> {
+    return request<ClientQueueEntry>("POST", "/api/client/queue", { track_id: trackId });
+  },
+  createClientRequest(artist: string, title: string): Promise<ClientRequest> {
+    return request<ClientRequest>("POST", "/api/client/requests", { artist, title });
+  },
+  getClientMine(): Promise<ClientMine> {
+    return request<ClientMine>("GET", "/api/client/mine");
   },
 };
