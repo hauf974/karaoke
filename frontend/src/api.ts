@@ -50,6 +50,34 @@ export interface TrackSummary {
   has_lyrics: boolean;
 }
 
+export interface ClientState {
+  autonomous_mode: boolean;
+  evening_open: boolean;
+  accepting: boolean;
+  registered: boolean;
+  singer_name: string | null;
+}
+
+export interface ClientQueueEntry {
+  id: number;
+  status: QueueEntryStatus;
+  track_id: number;
+  artist: string;
+  title: string;
+  duration_seconds: number;
+}
+
+export interface ClientRequest {
+  id: number;
+  artist: string | null;
+  title: string | null;
+}
+
+export interface ClientMine {
+  queue: ClientQueueEntry[];
+  requests: ClientRequest[];
+}
+
 export interface LyricsLine {
   time: number;
   text: string;
@@ -75,6 +103,7 @@ export interface AdminSettings {
   announcement_pause_seconds: number;
   next_singer_lead_seconds: number;
   waiting_screen_enabled: boolean;
+  autonomous_mode: boolean;
 }
 
 export interface AdminSettingsUpdate {
@@ -88,6 +117,7 @@ export interface AdminSettingsUpdate {
   announcement_pause_seconds?: number;
   next_singer_lead_seconds?: number;
   waiting_screen_enabled?: boolean;
+  autonomous_mode?: boolean;
 }
 
 export interface DisplaySettings {
@@ -97,6 +127,8 @@ export interface DisplaySettings {
   announcement_pause_seconds: number;
   next_singer_lead_seconds: number;
   waiting_screen_enabled: boolean;
+  autonomous_mode: boolean;
+  session_code: string | null;
 }
 
 export interface Announcement {
@@ -188,8 +220,18 @@ async function request<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
-    const detail = await response.text();
-    throw new ApiError(response.status, detail || response.statusText);
+    const text = await response.text();
+    // Les routes client (jalon 5) renvoient {"detail": {"code": "...", ...}}
+    // plutôt qu'un texte brut, pour que le front choisisse le message exact du
+    // cahier des charges sans dépendre du texte d'une exception serveur.
+    let detail: ApiErrorDetail | undefined;
+    try {
+      const parsed = JSON.parse(text) as { detail?: ApiErrorDetail };
+      detail = parsed.detail && typeof parsed.detail === "object" ? parsed.detail : undefined;
+    } catch {
+      detail = undefined;
+    }
+    throw new ApiError(response.status, text || response.statusText, detail);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -197,9 +239,18 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export interface ApiErrorDetail {
+  code?: string;
+  [key: string]: unknown;
+}
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public detail?: ApiErrorDetail) {
     super(message);
+  }
+
+  get code(): string | undefined {
+    return this.detail?.code;
   }
 }
 
@@ -325,5 +376,24 @@ export const api = {
   },
   getActiveAnnouncements(): Promise<AnnouncementPublic[]> {
     return request<AnnouncementPublic[]>("GET", "/api/remote/announcements");
+  },
+  getClientState(): Promise<ClientState> {
+    return request<ClientState>("GET", "/api/client/state");
+  },
+  joinClient(code: string, name: string): Promise<ClientState> {
+    return request<ClientState>("POST", "/api/client/join", { code, name });
+  },
+  searchClientTracks(query: string): Promise<TrackSummary[]> {
+    const params = new URLSearchParams({ q: query, limit: "20" });
+    return request<TrackSummary[]>("GET", `/api/client/tracks?${params.toString()}`);
+  },
+  addToClientQueue(trackId: number): Promise<ClientQueueEntry> {
+    return request<ClientQueueEntry>("POST", "/api/client/queue", { track_id: trackId });
+  },
+  createClientRequest(artist: string, title: string): Promise<ClientRequest> {
+    return request<ClientRequest>("POST", "/api/client/requests", { artist, title });
+  },
+  getClientMine(): Promise<ClientMine> {
+    return request<ClientMine>("GET", "/api/client/mine");
   },
 };

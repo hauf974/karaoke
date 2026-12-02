@@ -3,14 +3,16 @@ import { TrackSummary, api } from "../api";
 
 interface Props {
   onSelect: (track: TrackSummary) => void;
+  // Route de recherche : celle de la télécommande par défaut, celle du client
+  // (sans les pistes « à vérifier ») sur /join (section 5).
+  search?: (query: string) => Promise<TrackSummary[]>;
 }
 
 const DEBOUNCE_MS = 250;
 
 /** Champ de recherche unique sur artiste et titre. Même composant pour la
- * télécommande et, au jalon 5, l'interface client (section 5 du cahier
- * des charges). */
-export function LibrarySearch({ onSelect }: Props) {
+ * télécommande et l'interface client (section 5 du cahier des charges). */
+export function LibrarySearch({ onSelect, search = api.searchTracks }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TrackSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -22,8 +24,7 @@ export function LibrarySearch({ onSelect }: Props) {
     }
     timer.current = setTimeout(() => {
       setLoading(true);
-      api
-        .searchTracks(query)
+      search(query)
         .then(setResults)
         .finally(() => setLoading(false));
     }, DEBOUNCE_MS);

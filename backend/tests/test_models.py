@@ -277,6 +277,18 @@ def test_singer_belongs_to_an_evening(session):
     assert singer.name == "Kevin"
     assert singer.evening_id == evening.id
     assert singer.created_at is not None
+    assert singer.device_id is None
+
+
+def test_singer_device_id_identifies_a_client(session):
+    evening = Evening(session_code="ABCD1234")
+    session.add(evening)
+    session.flush()
+    session.add(Singer(evening_id=evening.id, name="Marie", device_id="appareil-1"))
+    session.commit()
+
+    singer = session.scalars(select(Singer)).one()
+    assert singer.device_id == "appareil-1"
 
 
 def test_singer_rejects_unknown_evening(session):

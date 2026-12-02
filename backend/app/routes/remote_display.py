@@ -7,6 +7,7 @@ from ..auth import require_remote
 from ..db import get_session
 from ..models import Announcement
 from ..models.base import utcnow
+from ..queue import get_open_evening
 from .admin_settings import SettingsRead, read_settings
 
 router = APIRouter(
@@ -23,9 +24,11 @@ class DisplaySettingsRead(BaseModel):
     announcement_pause_seconds: int
     next_singer_lead_seconds: int
     waiting_screen_enabled: bool
+    autonomous_mode: bool
+    session_code: str | None
 
 
-def _display_settings(settings: SettingsRead) -> DisplaySettingsRead:
+def _display_settings(settings: SettingsRead, session_code: str | None) -> DisplaySettingsRead:
     return DisplaySettingsRead(
         inter_song_wait_seconds=settings.inter_song_wait_seconds,
         banner_enabled=settings.banner_enabled,
@@ -33,13 +36,21 @@ def _display_settings(settings: SettingsRead) -> DisplaySettingsRead:
         announcement_pause_seconds=settings.announcement_pause_seconds,
         next_singer_lead_seconds=settings.next_singer_lead_seconds,
         waiting_screen_enabled=settings.waiting_screen_enabled,
+        autonomous_mode=settings.autonomous_mode,
+        session_code=session_code,
     )
 
 
 @router.get("/display-settings", response_model=DisplaySettingsRead)
 def get_display_settings(session: Session = Depends(get_session)) -> DisplaySettingsRead:
-    """Le strict nécessaire à l'écran, qui n'a que le rôle `remote` (section 10)."""
-    return _display_settings(read_settings(session))
+    """Le strict nécessaire à l'écran, qui n'a que le rôle `remote` (section 10).
+
+    Le code de session n'est renvoyé que pour construire le QR code affiché à
+    l'écran (section 4) : il n'est jamais exposé par une route non authentifiée.
+    """
+    evening = get_open_evening(session)
+    session_code = evening.session_code if evening is not None else None
+    return _display_settings(read_settings(session), session_code)
 
 
 class AnnouncementPublicRead(BaseModel):

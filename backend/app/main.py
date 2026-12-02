@@ -24,6 +24,7 @@ from .routes import (
     admin_imports,
     admin_library,
     admin_settings,
+    client,
     health,
     library,
     remote,
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(admin_imports.router)
     api.include_router(admin_library.router)
     api.include_router(admin_settings.router)
+    api.include_router(client.router)
     api.include_router(library.router)
     api.include_router(playback_routes.router)
     api.include_router(remote.router)

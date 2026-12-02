@@ -43,13 +43,22 @@ class TrackSummary(BaseModel):
         )
 
 
-@router.get("/tracks", response_model=list[TrackSummary])
-def search_tracks(
-    q: str = Query(""),
-    limit: int = Query(50, ge=1, le=200),
-    session: Session = Depends(get_session),
-) -> list[TrackSummary]:
+def search_library(
+    session: Session,
+    *,
+    q: str,
+    limit: int,
+    exclude_statuses: tuple[TrackStatus, ...] = (),
+) -> list[Track]:
+    """Recherche accent-insensible sur artiste et titre, partagée par la
+
+    télécommande et l'interface client (section 5). `exclude_statuses` sert au
+    client : une piste signalée défectueuse (`to_check`) ne doit pas lui être
+    proposée.
+    """
     query = select(Track).order_by(Track.artist, Track.title, Track.id).limit(limit)
+    if exclude_statuses:
+        query = query.where(Track.status.not_in(exclude_statuses))
     terms = fold(q).split()
     if terms:
         query = query.where(
@@ -60,7 +69,16 @@ def search_tracks(
                 )
             )
         )
-    tracks = session.scalars(query)
+    return list(session.scalars(query))
+
+
+@router.get("/tracks", response_model=list[TrackSummary])
+def search_tracks(
+    q: str = Query(""),
+    limit: int = Query(50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    tracks = search_library(session, q=q, limit=limit)
     return [TrackSummary.from_track(track) for track in tracks]
 
 

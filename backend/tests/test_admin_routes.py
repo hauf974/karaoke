@@ -181,6 +181,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_write_then_read(self, admin):
@@ -199,6 +200,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
         assert admin.get("/api/admin/settings").json() == {
             "processing_location": "server",
@@ -211,6 +213,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
         admin.put("/api/admin/settings", json={"processing_location": "local"})
@@ -225,6 +228,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_value_out_of_domain(self, admin):
@@ -243,6 +247,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_empty_update_changes_nothing(self, admin):
@@ -259,6 +264,7 @@ class TestSettings:
             "announcement_pause_seconds": 20,
             "next_singer_lead_seconds": 30,
             "waiting_screen_enabled": True,
+            "autonomous_mode": False,
         }
 
     def test_queue_settings_are_written_and_read_back(self, admin):
@@ -291,6 +297,15 @@ class TestSettings:
 
         admin.put("/api/admin/settings", json={"audio_effects_enabled": False})
         assert admin.get("/api/admin/settings").json()["audio_effects_enabled"] is False
+
+    def test_autonomous_mode_is_written_and_read_back(self, admin):
+        response = admin.put("/api/admin/settings", json={"autonomous_mode": True})
+        assert response.status_code == 200
+        assert response.json()["autonomous_mode"] is True
+        assert admin.get("/api/admin/settings").json()["autonomous_mode"] is True
+
+        admin.put("/api/admin/settings", json={"autonomous_mode": False})
+        assert admin.get("/api/admin/settings").json()["autonomous_mode"] is False
 
     def test_display_settings_are_written_and_read_back(self, admin):
         response = admin.put(

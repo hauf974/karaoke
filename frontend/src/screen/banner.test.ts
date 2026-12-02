@@ -9,6 +9,8 @@ const SETTINGS: DisplaySettings = {
   announcement_pause_seconds: 20,
   next_singer_lead_seconds: 30,
   waiting_screen_enabled: true,
+  autonomous_mode: false,
+  session_code: null,
 };
 
 const NEXT_UP: NextUp = {

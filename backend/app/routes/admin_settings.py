@@ -31,6 +31,9 @@ DEFAULT_ANNOUNCEMENT_DISPLAY_SECONDS = 10
 DEFAULT_ANNOUNCEMENT_PAUSE_SECONDS = 20
 DEFAULT_NEXT_SINGER_LEAD_SECONDS = 30
 DEFAULT_WAITING_SCREEN_ENABLED = True
+# Mode autonome (section 9), reporté depuis le jalon 4 : le QR code et
+# l'interface client ne sont actifs que si ce réglage est activé.
+DEFAULT_AUTONOMOUS_MODE = False
 
 
 class SettingsRead(BaseModel):
@@ -44,6 +47,7 @@ class SettingsRead(BaseModel):
     announcement_pause_seconds: int
     next_singer_lead_seconds: int
     waiting_screen_enabled: bool
+    autonomous_mode: bool
 
 
 class SettingsUpdate(BaseModel):
@@ -57,6 +61,7 @@ class SettingsUpdate(BaseModel):
     announcement_pause_seconds: int | None = Field(default=None, ge=0)
     next_singer_lead_seconds: int | None = Field(default=None, ge=0)
     waiting_screen_enabled: bool | None = None
+    autonomous_mode: bool | None = None
 
 
 def _read_bool(session: Session, key: str, default: bool) -> bool:
@@ -104,6 +109,7 @@ def read_settings(session: Session) -> SettingsRead:
         waiting_screen_enabled=_read_bool(
             session, "waiting_screen_enabled", DEFAULT_WAITING_SCREEN_ENABLED
         ),
+        autonomous_mode=_read_bool(session, "autonomous_mode", DEFAULT_AUTONOMOUS_MODE),
     )
 
 
@@ -181,6 +187,11 @@ def update_settings_values(
                 key="waiting_screen_enabled",
                 value="true" if payload.waiting_screen_enabled else "false",
             )
+        )
+        changed = True
+    if payload.autonomous_mode is not None:
+        session.merge(
+            KeyValue(key="autonomous_mode", value="true" if payload.autonomous_mode else "false")
         )
         changed = True
     if changed:

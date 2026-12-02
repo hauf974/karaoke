@@ -485,6 +485,22 @@ body.screen-mode {
   }
 }
 
+/* QR code du mode autonome (section 4, section 7) : en bas à gauche, sans
+   gêner les paroles (le `padding-bottom` de `.lyrics` laisse déjà la marge
+   nécessaire). Carte blanche pour garantir le contraste quel que soit le fond
+   animé derrière. */
+.screen-qr {
+  position: fixed;
+  left: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 2;
+  padding: 0.6rem;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  line-height: 0;
+}
+
 .screen-waiting {
   position: relative;
   z-index: 1;
@@ -560,4 +576,73 @@ body.screen-mode {
 .lyric__fill {
   color: #ff7e5f;
   clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0);
+}
+
+/* Interface client (jalon 5) : pensée d'abord pour le mobile (section 7), une
+   action par écran, cibles tactiles confortables. */
+.join-card {
+  width: min(480px, 94vw);
+}
+
+.join-card input,
+.join-card button {
+  min-height: 2.75rem;
+}
+
+.join-card section {
+  margin-top: 1.5rem;
+}
+
+.join-card section h2 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.join-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.join-card li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #333345;
+}
+
+.join-request-form,
+.join-request-confirm {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #333345;
+}
+
+.join-request-form label {
+  display: block;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.join-request-form input {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  margin-top: 0.3rem;
+  border-radius: 8px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+.join-request-form button,
+.join-request-confirm button {
+  margin-top: 1rem;
+  margin-right: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 0;
+  background: #6c5ce7;
+  color: white;
+  font-size: 1rem;
+  cursor: pointer;
 }

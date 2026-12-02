@@ -1,5 +1,6 @@
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AnnouncementPublic, DisplaySettings, NextUp, TrackSummary, api } from "../api";
+import { buildJoinUrl } from "../client/joinUrl";
 import { LoginGate } from "../components/LoginGate";
 import { LrcLine, LyricsView, selectLyrics } from "../lyrics/select";
 import { isTrackFinished, shouldRequestAdvance } from "../player/endOfTrack";
@@ -26,10 +27,19 @@ const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   announcement_pause_seconds: 20,
   next_singer_lead_seconds: 30,
   waiting_screen_enabled: true,
+  autonomous_mode: false,
+  session_code: null,
 };
 
 const EMPTY_VIEW: LyricsView = { previous: null, current: null, next: null, fill: 0 };
 const TONE_PROCESSOR_URL = "/assets/soundtouch-processor.js?v=2.1.1";
+
+// Chargé à la demande : seul l'écran en a besoin, jamais /admin ni /remote,
+// et ça garde `qrcode.react` hors de leur bundle.
+const LazyQrCode = lazy(async () => {
+  const { QRCodeSVG } = await import("qrcode.react");
+  return { default: QRCodeSVG };
+});
 
 export function ScreenPage() {
   return (
@@ -395,10 +405,13 @@ function Screen() {
     return () => cancelAnimationFrame(frame);
   }, [started, trackMeta, lyricsLines, lyricsOffsetMs, announcements, displaySettings]);
 
+  const showQrCode = displaySettings.autonomous_mode && displaySettings.session_code !== null;
+
   if (!started) {
     return (
       <div className="screen">
         <AnimatedBackground />
+        {showQrCode && <ScreenQrCode sessionCode={displaySettings.session_code as string} />}
         <button type="button" className="screen-start" onClick={start}>
           Activer le son de cet écran
         </button>
@@ -409,6 +422,7 @@ function Screen() {
   return (
     <div className="screen">
       <AnimatedBackground />
+      {showQrCode && <ScreenQrCode sessionCode={displaySettings.session_code as string} />}
       {!connected && <div className="screen-banner">Connexion perdue</div>}
       {waitingUntilMs !== null ? (
         <WaitingScreen nextUp={nextUpRef.current} remainingSeconds={waitingRemaining} />
@@ -465,6 +479,17 @@ function WaitingScreen({
         </p>
       )}
       <p className="screen-waiting__countdown">{remainingSeconds}</p>
+    </div>
+  );
+}
+
+function ScreenQrCode({ sessionCode }: { sessionCode: string }) {
+  const url = buildJoinUrl(window.location.origin, sessionCode);
+  return (
+    <div className="screen-qr" aria-label="QR code pour ajouter une chanson">
+      <Suspense fallback={null}>
+        <LazyQrCode value={url} size={140} marginSize={2} />
+      </Suspense>
     </div>
   );
 }
