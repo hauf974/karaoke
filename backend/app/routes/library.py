@@ -56,9 +56,10 @@ def search_library(
     """Recherche classée sur artiste et titre, partagée par la télécommande et
 
     l'interface client (section 5). Le filtrage se fait en SQL, le classement en
-    Python (`rank_tracks`) : quelques milliers de titres au plus. `exclude_statuses`
-    sert au client : une piste signalée défectueuse (`to_check`) ne doit pas lui
-    être proposée.
+    Python (`rank_tracks`, par débuts de mot) : quelques milliers de titres au
+    plus. `fold` ne laisse que lettres, chiffres et espaces : aucun joker `LIKE`
+    ne peut passer. `exclude_statuses` sert au client : une piste signalée
+    défectueuse (`to_check`) ne doit pas lui être proposée.
     """
     query = select(Track)
     if exclude_statuses:
@@ -66,10 +67,7 @@ def search_library(
     terms = fold(q).split()
     for term in terms:
         query = query.where(
-            or_(
-                Track.artist_folded.contains(term, autoescape=True),
-                Track.title_folded.contains(term, autoescape=True),
-            )
+            or_(Track.artist_folded.contains(term), Track.title_folded.contains(term))
         )
     return rank_tracks(session.scalars(query), terms, play_counts(session))[:limit]
 

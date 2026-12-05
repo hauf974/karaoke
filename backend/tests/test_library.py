@@ -28,7 +28,13 @@ class TestFold:
             ("Édith Piaf", "edith piaf"),
             ("BOHÈME", "boheme"),
             ("  Deux   espaces  ", "deux espaces"),
-            ("L'Important c'est la rose", "l'important c'est la rose"),
+            ("L'Important c'est la rose", "l important c est la rose"),
+            ("Je l’aime à mourir", "je l aime a mourir"),
+            ("Cœur de pirate", "coeur de pirate"),
+            ("Ægir", "aegir"),
+            ("Straße", "strasse"),
+            ("AC/DC", "ac dc"),
+            ("La Vie en rose (Live)", "la vie en rose live"),
             ("", ""),
             ("   ", ""),
         ],
@@ -228,3 +234,20 @@ class TestSchemaMigration:
 
         apply_schema_migrations(engine)  # idempotent : ne casse rien au second passage
         assert folded_columns() == ("edith piaf", "la vie en rose")
+
+    def test_recomputes_columns_folded_by_an_older_fold(self, client, make_track):
+        track = make_track("Francis Cabrel", "Je l’aime à mourir")
+        engine = client.app.state.engine
+        with engine.begin() as connection:
+            # Ancien `fold` : l'apostrophe typographique disparaissait.
+            connection.execute(
+                text("UPDATE tracks SET title_folded = 'je laime a mourir' WHERE id = :id"),
+                {"id": track.id},
+            )
+
+        apply_schema_migrations(engine)
+
+        with engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT title_folded FROM tracks WHERE id = :id"), {"id": track.id}
+            ).scalar_one() == "je l aime a mourir"

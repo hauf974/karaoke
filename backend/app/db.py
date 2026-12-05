@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import Request
-from sqlalchemy import Engine, create_engine, event, inspect, or_, select, text
+from sqlalchemy import Engine, create_engine, event, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -91,17 +91,20 @@ def apply_schema_migrations(engine: Engine) -> None:
 
 
 def _backfill_track_folded_columns(engine: Engine) -> None:
-    """Calcule artist_folded et title_folded pour les pistes migrées depuis une base antérieure."""
+    """Recalcule artist_folded et title_folded quand ils diffèrent de `fold`.
+
+    Couvre les pistes migrées depuis une base antérieure (colonnes vides) comme
+    un changement de `fold` lui-même (sprint 2 : ligatures et apostrophes).
+    """
     with Session(engine) as session:
-        tracks = session.scalars(
-            select(Track).where(or_(Track.artist_folded == "", Track.title_folded == ""))
-        ).all()
-        if not tracks:
-            return
-        for track in tracks:
-            track.artist_folded = fold(track.artist)
-            track.title_folded = fold(track.title)
-        session.commit()
+        changed = False
+        for track in session.scalars(select(Track)):
+            artist_folded, title_folded = fold(track.artist), fold(track.title)
+            if (track.artist_folded, track.title_folded) != (artist_folded, title_folded):
+                track.artist_folded, track.title_folded = artist_folded, title_folded
+                changed = True
+        if changed:
+            session.commit()
 
 
 def get_session(request: Request) -> Iterator[Session]:

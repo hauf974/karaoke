@@ -20,14 +20,24 @@ class TrackSource(StrEnum):
     LOCAL_BUNDLE = "local_bundle"
 
 
-_WHITESPACE = re.compile(r"\s+")
+# Ligatures que NFKD ne décompose pas : sans elles, « cœur » deviendrait « cur ».
+_LIGATURES = str.maketrans({"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ß": "ss"})
+# Tout ce qui n'est ni lettre ni chiffre sépare deux mots : apostrophe droite ou
+# typographique (« j’ai » du clavier d'iPhone), tiret, ponctuation, espaces.
+_SEPARATORS = re.compile(r"[\W_]+")
 
 
 def fold(text: str) -> str:
-    """Réduit en minuscules ASCII sans accents, espaces normalisés : pour la recherche."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    ascii_only = decomposed.encode("ascii", "ignore").decode("ascii")
-    return _WHITESPACE.sub(" ", ascii_only.lower()).strip()
+    """Réduit en mots ASCII minuscules sans accents, séparés d'une espace.
+
+    Seule normalisation de la recherche, appliquée à l'identique à la saisie,
+    aux colonnes repliées et aux paroles indexées : « je l’aime » et
+    « Je l'aime » donnent tous deux « je l aime ».
+    """
+    decomposed = unicodedata.normalize("NFKD", text.translate(_LIGATURES))
+    letters = "".join(char for char in decomposed if not unicodedata.combining(char))
+    words = _SEPARATORS.sub(" ", letters.lower())
+    return " ".join(words.encode("ascii", "ignore").decode("ascii").split())
 
 
 class Track(Base):

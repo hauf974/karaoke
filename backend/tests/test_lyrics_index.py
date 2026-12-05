@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.db import create_db_engine, create_session_factory, initialise_schema
 from app.lyrics_index import (
@@ -48,8 +49,29 @@ def found(session, q: str, **kwargs) -> list[str]:
 
 def test_plain_text_has_no_timestamps_nor_metadata():
     assert lyrics_plain_text(LRC) == (
-        "Quand il me prend dans ses bras\nJe vois la vie en rose\nJe vois la vie en rose"
+        "quand il me prend dans ses bras je vois la vie en rose je vois la vie en rose"
     )
+
+
+@pytest.mark.parametrize("query", ["cœur", "coeur", "j’ai", "j'ai", "l’âme", "l'ame"])
+def test_search_ligatures_and_apostrophes(session, query):
+    index_lyrics(session, make_track(session, "Cœur").id, "[00:01.00]J’ai mis mon cœur et l'âme")
+    assert found(session, query) == ["Cœur"]
+
+
+def test_backfill_rebuilds_an_index_from_an_older_version(session, tmp_path: Path):
+    (tmp_path / "rose").mkdir()
+    (tmp_path / "rose" / "lyrics.lrc").write_text("[00:01.00]Mon cœur", encoding="utf-8")
+    track = make_track(session, "Rose", lyrics_path="rose/lyrics.lrc")
+    # Index construit avant le sprint 2 : texte brut, sans `fold`, sans version.
+    session.execute(
+        text("INSERT INTO lyrics_fts (rowid, content) VALUES (:id, 'Mon cœur')"), {"id": track.id}
+    )
+    assert found(session, "coeur") == []
+
+    assert backfill_lyrics_index(session, tmp_path) == 1
+    assert backfill_lyrics_index(session, tmp_path) == 0
+    assert found(session, "coeur") == ["Rose"]
 
 
 def test_search_ignores_accents_and_case_and_requires_every_word(session):

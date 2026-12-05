@@ -1,11 +1,10 @@
 """Index plein texte des paroles (section 5, « Élargir la recherche aux paroles »).
 
 Table virtuelle SQLite FTS5 dont le `rowid` est l'identifiant de la piste. Le
-texte indexé est celui des lignes de paroles, sans balise de minutage ; le
-tokenizer retire lui-même accents et casse.
+texte indexé est celui des lignes de paroles, sans balise de minutage, passé
+par `fold` comme la saisie : une seule fonction normalise les deux côtés.
 """
 
-import re
 from pathlib import Path
 
 from sqlalchemy import Connection, column, select, table, text
@@ -13,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .history import play_counts
 from .lyrics import parse_lrc
-from .models import Track, TrackStatus
+from .models import KeyValue, Track, TrackStatus
 from .models.tracks import fold
 from .search import rank_tracks
 
@@ -21,9 +20,10 @@ CREATE_LYRICS_INDEX = (
     "CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_fts "
     "USING fts5(content, tokenize='unicode61 remove_diacritics 2')"
 )
-# Après repliement, les mots sont ce que le tokenizer `unicode61` découpe lui
-# aussi : tout le reste (apostrophes, guillemets, opérateurs FTS) est séparateur.
-_WORD = re.compile(r"[a-z0-9]+")
+# À incrémenter quand le texte indexé change de forme (par exemple si `fold`
+# évolue) : le démarrage suivant vide l'index et le reconstruit entièrement.
+LYRICS_INDEX_VERSION = "2"
+_LYRICS_INDEX_VERSION_KEY = "lyrics_index_version"
 _LYRICS_FTS = table("lyrics_fts", column("rowid"))
 
 
@@ -32,7 +32,8 @@ def create_lyrics_index(connection: Connection) -> None:
 
 
 def lyrics_plain_text(raw_lrc: str) -> str:
-    return "\n".join(line.text for line in parse_lrc(raw_lrc) if line.text)
+    """Texte indexé : lignes de paroles sans minutage, repliées par `fold`."""
+    return fold(" ".join(line.text for line in parse_lrc(raw_lrc)))
 
 
 def unindex_lyrics(session: Session, track_id: int) -> None:
@@ -56,8 +57,13 @@ def index_lyrics(session: Session, track_id: int, raw_lrc: str) -> None:
 def backfill_lyrics_index(session: Session, library_dir: Path) -> int:
     """Indexe au démarrage les pistes à paroles absentes de l'index (pistes
 
-    antérieures au sprint 2, ou créées par le worker du serveur). Idempotent.
+    antérieures au sprint 2, ou créées par le worker du serveur), après avoir
+    vidé un index construit par une version antérieure. Idempotent.
     """
+    version = session.get(KeyValue, _LYRICS_INDEX_VERSION_KEY)
+    if version is None or version.value != LYRICS_INDEX_VERSION:
+        session.execute(text("DELETE FROM lyrics_fts"))
+        session.merge(KeyValue(key=_LYRICS_INDEX_VERSION_KEY, value=LYRICS_INDEX_VERSION))
     tracks = session.scalars(
         select(Track).where(
             Track.lyrics_path.is_not(None),
@@ -85,7 +91,7 @@ def search_lyrics(
 
     tolérer une saisie incomplète), les plus chantées d'abord.
     """
-    words = _WORD.findall(fold(q))
+    words = fold(q).split()
     if not words:
         return []
     match = " ".join(f'"{word}"*' for word in words)
