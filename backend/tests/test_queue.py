@@ -370,6 +370,8 @@ def test_unpin_all_then_restore_pins():
     assert previous == [(1, 0), (3, 2)]
     assert [entry.manual_position for entry in (a, b, c)] == [None, None, None]
 
-    b.manual_position = 4  # déplacé entre le tri et l'annulation
+    # Épinglages posés après le tri : conservés, même si l'entrée en avait un avant.
+    b.manual_position = 4
+    c.manual_position = 0
     restore_pins([a, b, c], previous + [(99, 1)])
-    assert [entry.manual_position for entry in (a, b, c)] == [0, None, 2]
+    assert [entry.manual_position for entry in (a, b, c)] == [0, 4, 0]

@@ -258,17 +258,17 @@ def unpin_all(entries: list[QueueEntry]) -> Pins:
 
 
 def restore_pins(entries: list[QueueEntry], pins: Pins) -> None:
-    """Annule un tri automatique : rétablit exactement les épinglages donnés.
+    """Annule un tri automatique : rétablit les épinglages donnés sur les
 
-    Les entrées inconnues de `entries` (sorties de la file entre-temps, ou
-    d'une autre soirée) sont ignorées.
+    entrées restées non épinglées. Un épinglage posé après le tri (« Attendre »,
+    ajout en fin de file, déplacement) n'est pas touché ; les entrées inconnues
+    de `entries` (sorties de la file, ou d'une autre soirée) sont ignorées.
     """
     by_id = {entry.id: entry for entry in entries}
-    for entry in entries:
-        entry.manual_position = None
     for entry_id, position in pins:
-        if entry_id in by_id:
-            pin(by_id[entry_id], position)
+        entry = by_id.get(entry_id)
+        if entry is not None and entry.manual_position is None:
+            pin(entry, position)
 
 
 def mark_playing(entry: QueueEntry) -> None:
