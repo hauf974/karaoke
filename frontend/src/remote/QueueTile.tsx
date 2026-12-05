@@ -5,15 +5,17 @@ import { GripIcon } from "./icons";
 
 interface Props {
   entry: QueueEntry;
+  // Poignée inactive pendant l'envoi d'un dépôt : un seul envoi à la fois.
+  locked: boolean;
   onOpen: (entry: QueueEntry) => void;
 }
 
 /** Une chanson de la file : titre, artiste, chanteur. Un appui ouvre ses
  * options ; seule la poignée déplace la tuile, pour que le reste de la tuile
  * laisse défiler la liste au doigt. Une entrée mise en attente est estompée. */
-export function QueueTile({ entry, onOpen }: Props) {
+export function QueueTile({ entry, locked, onOpen }: Props) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: entry.id });
+    useSortable({ id: entry.id, disabled: locked });
   const className = [
     "queue-tile",
     entry.status === "on_hold" && "queue-tile--on-hold",
@@ -41,6 +43,7 @@ export function QueueTile({ entry, onOpen }: Props) {
         aria-label={`Déplacer « ${entry.title} »`}
         {...attributes}
         {...listeners}
+        disabled={locked}
       >
         <GripIcon />
       </button>

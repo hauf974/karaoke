@@ -38,6 +38,16 @@ describe("routes de la file ajoutées au sprint 4", () => {
       body: undefined,
     });
     const pins = [{ entry_id: 3, position: 1 }];
+    expect(await sent(() => api.reorderQueue(pins))).toEqual({
+      method: "PUT",
+      path: "/api/remote/queue/order",
+      body: { pins },
+    });
+    expect(await sent(() => api.advanceQueue({ expect_idle: true }))).toEqual({
+      method: "POST",
+      path: "/api/remote/queue/advance",
+      body: { expect_idle: true },
+    });
     expect(await sent(() => api.undoAutoSort(pins))).toEqual({
       method: "POST",
       path: "/api/remote/queue/auto-sort/undo",

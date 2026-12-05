@@ -25,6 +25,13 @@ describe("undoOfferReducer", () => {
     expect(undoOfferReducer(offered, { type: "dismissed" })).toEqual(NO_UNDO_OFFER);
   });
 
+  it("garde l'offre après une annulation refusée, avec un nouveau délai", () => {
+    const offered = undoOfferReducer(NO_UNDO_OFFER, { type: "sorted", pins, now: 0 });
+    const failed = undoOfferReducer(offered, { type: "failed", now: 5000 });
+    expect(failed).toEqual({ kind: "offered", pins, expiresAt: 5000 + UNDO_WINDOW_MS });
+    expect(undoOfferReducer(NO_UNDO_OFFER, { type: "failed", now: 1 })).toBe(NO_UNDO_OFFER);
+  });
+
   it("ignore un tick sans offre", () => {
     expect(undoOfferReducer(NO_UNDO_OFFER, { type: "tick", now: 1 })).toBe(NO_UNDO_OFFER);
   });

@@ -12,13 +12,13 @@ export interface PlannedMove<T> {
 
 /** Dépôt d'une tuile de la file à la place d'une autre (glisser-déposer).
  *
- * Renvoie l'ordre affiché tout de suite et les épinglages à envoyer à la
- * route de déplacement manuel pour que le serveur arrive au même ordre. La
- * tuile déplacée est épinglée à sa nouvelle place ; les autres tuiles déjà
- * épinglées qu'elle a décalées d'un rang le sont aussi à leur nouvelle place,
- * sans quoi le serveur les réinsérerait à leur ancien rang et l'ordre obtenu
- * différerait de l'ordre affiché. Les tuiles non épinglées gardent leur ordre
- * relatif, que le tri du serveur conserve. `null` si rien ne bouge.
+ * Renvoie l'ordre affiché tout de suite et les épinglages à envoyer d'un
+ * bloc à `PUT /api/remote/queue/order` : l'entrée déplacée et toutes les
+ * entrées déjà épinglées, chacune à son rang affiché. Le rang stocké d'un
+ * épinglage peut être périmé (chansons passées depuis, décalages de « Attendre »
+ * ou de l'ajout en fin de file) : seul le rang affiché fait foi. Les entrées
+ * non épinglées gardent leur ordre relatif, que le tri du serveur conserve.
+ * `null` si rien ne bouge.
  */
 export function planMove<T extends Movable>(
   entries: T[],
@@ -34,12 +34,8 @@ export function planMove<T extends Movable>(
   const [moved] = order.splice(from, 1);
   order.splice(to, 0, { ...moved, pinned: true });
 
-  const pins: QueuePin[] = [{ entry_id: moved.id, position: to }];
-  order.forEach((entry, index) => {
-    const shifted = entry.id !== moved.id && entries[index].id !== entry.id;
-    if (entry.pinned && shifted) {
-      pins.push({ entry_id: entry.id, position: index });
-    }
-  });
+  const pins = order.flatMap((entry, index) =>
+    entry.pinned ? [{ entry_id: entry.id, position: index }] : [],
+  );
   return { order, pins };
 }

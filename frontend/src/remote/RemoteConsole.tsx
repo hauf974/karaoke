@@ -25,7 +25,17 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
   const [tab, setTab] = useState<RemoteTab>("search");
   const [track, setTrack] = useState<TrackSummary | null>(null);
   const trackId = state?.track_id ?? null;
-  const { evening, queue, current, refresh, showQueue } = useEveningSnapshot(trackId, connected);
+  const { evening, queue, current, sending, refresh, showQueue, sendQueue } = useEveningSnapshot(
+    trackId,
+    connected,
+  );
+  // Compteur des actions sur la file autres que le tri : chacune retire
+  // l'offre « Annuler » du dernier tri, qui ne refléterait plus la file.
+  const [queueActions, setQueueActions] = useState(0);
+  const queueChanged = () => {
+    setQueueActions((value) => value + 1);
+    refresh();
+  };
 
   // Avant le premier affichage : pas d'image intermédiaire centrée par body.
   useLayoutEffect(() => addRootClass(document.documentElement, REMOTE_ROOT_CLASS), []);
@@ -58,7 +68,7 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
       )}
       <main className="remote-main">
         <TabPanel tab="search" active={tab}>
-          <SearchTab evening={evening} onQueueChange={refresh} />
+          <SearchTab evening={evening} onQueueChange={queueChanged} />
         </TabPanel>
         <TabPanel tab="playback" active={tab}>
           <NowPlayingCard
@@ -68,11 +78,16 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
             track={track}
             current={current}
             queue={queue}
-            onQueueChange={refresh}
+            onQueueChange={queueChanged}
           />
           <h2 className="remote-heading">File d'attente</h2>
           {evening ? (
-            <QueueBoard queue={queue} onReorder={showQueue} onQueueChange={refresh} />
+            <QueueBoard
+              queue={queue}
+              sending={sending}
+              sendQueue={sendQueue}
+              onQueueChange={queueChanged}
+            />
           ) : (
             <p className="hint">{NO_EVENING_HINT}</p>
           )}
@@ -90,6 +105,7 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
       <AutoSortBar
         hidden={tab !== "playback"}
         disabled={!evening || queue.length < 2}
+        queueActions={queueActions}
         onSorted={showQueue}
         onQueueChange={refresh}
       />

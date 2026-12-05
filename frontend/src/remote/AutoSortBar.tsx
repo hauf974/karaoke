@@ -6,6 +6,8 @@ import { NO_UNDO_OFFER, remainingMs, undoOfferReducer } from "./undoOffer";
 interface Props {
   hidden: boolean;
   disabled: boolean;
+  // Change à chaque autre action sur la file : l'offre d'annulation disparaît.
+  queueActions: number;
   onSorted: (queue: QueueEntry[]) => void;
   onQueueChange: () => void;
 }
@@ -14,9 +16,11 @@ interface Props {
  * (section 8), suivi pendant quelques secondes de « File triée » et
  * « Annuler » (section 3). Monté en permanence, masqué hors de l'onglet
  * Lecture : l'offre d'annulation survit à un aller-retour entre onglets. */
-export function AutoSortBar({ hidden, disabled, onSorted, onQueueChange }: Props) {
+export function AutoSortBar({ hidden, disabled, queueActions, onSorted, onQueueChange }: Props) {
   const [offer, dispatch] = useReducer(undoOfferReducer, NO_UNDO_OFFER);
   const { busy, error, run } = useAction();
+
+  useEffect(() => dispatch({ type: "dismissed" }), [queueActions]);
 
   useEffect(() => {
     const delay = remainingMs(offer, Date.now());
@@ -38,8 +42,8 @@ export function AutoSortBar({ hidden, disabled, onSorted, onQueueChange }: Props
     if (offer.kind !== "offered") {
       return;
     }
-    dispatch({ type: "dismissed" });
-    await run(async () => onSorted(await api.undoAutoSort(offer.pins)));
+    const undone = await run(async () => onSorted(await api.undoAutoSort(offer.pins)));
+    dispatch(undone ? { type: "dismissed" } : { type: "failed", now: Date.now() });
     onQueueChange();
   };
 
@@ -48,7 +52,7 @@ export function AutoSortBar({ hidden, disabled, onSorted, onQueueChange }: Props
       {offer.kind === "offered" && (
         <p className="auto-sort-bar__notice" role="status">
           File triée
-          <button type="button" className="auto-sort-bar__undo" onClick={undo}>
+          <button type="button" className="auto-sort-bar__undo" disabled={busy} onClick={undo}>
             Annuler
           </button>
         </p>

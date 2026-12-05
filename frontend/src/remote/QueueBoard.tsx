@@ -18,8 +18,10 @@ import { useAction } from "./useAction";
 
 interface Props {
   queue: QueueEntry[];
-  // Affiche un ordre tout de suite, avant la relecture de la file.
-  onReorder: (queue: QueueEntry[]) => void;
+  // Vrai pendant l'envoi d'un dépôt : un seul envoi à la fois.
+  sending: boolean;
+  // Affiche l'ordre tout de suite, puis envoie le réordonnancement.
+  sendQueue: (queue: QueueEntry[], action: () => Promise<unknown>) => Promise<void>;
   onQueueChange: () => void;
 }
 
@@ -35,7 +37,7 @@ const AUTO_SCROLL = { threshold: { x: 0, y: 0.1 } };
 /** File de l'onglet Lecture : glisser-déposer par la poignée (pointeur,
  * toucher et clavier, défilement automatique près des bords par dnd-kit),
  * options de chaque tuile dans une feuille. */
-export function QueueBoard({ queue, onReorder, onQueueChange }: Props) {
+export function QueueBoard({ queue, sending, sendQueue, onQueueChange }: Props) {
   const [selected, setSelected] = useState<QueueEntry | null>(null);
   const { error, run } = useAction();
   const sensors = useSensors(
@@ -50,14 +52,8 @@ export function QueueBoard({ queue, onReorder, onQueueChange }: Props) {
     if (!plan) {
       return;
     }
-    onReorder(plan.order);
-    // Une requête par épinglage, dans l'ordre : la route existante ne
-    // déplace qu'une entrée à la fois.
-    await run(async () => {
-      for (const pin of plan.pins) {
-        await api.pinQueueEntry(pin.entry_id, pin.position);
-      }
-    });
+    // Tous les épinglages d'un bloc, appliqués dans une seule transaction.
+    await run(() => sendQueue(plan.order, () => api.reorderQueue(plan.pins)));
     onQueueChange();
   };
 
@@ -77,7 +73,7 @@ export function QueueBoard({ queue, onReorder, onQueueChange }: Props) {
         <SortableContext items={queue.map((entry) => entry.id)} strategy={verticalListSortingStrategy}>
           <ol className="queue-board" aria-label="File d'attente">
             {queue.map((entry) => (
-              <QueueTile key={entry.id} entry={entry} onOpen={setSelected} />
+              <QueueTile key={entry.id} entry={entry} locked={sending} onOpen={setSelected} />
             ))}
           </ol>
         </SortableContext>

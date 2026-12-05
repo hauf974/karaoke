@@ -232,6 +232,8 @@ export interface AdvanceResult {
 export interface AdvancePayload {
   respect_stop_flag?: boolean;
   expected_entry_id?: number | null;
+  // Sans chanson en cours : 409 si une chanson a démarré entre-temps.
+  expect_idle?: boolean;
 }
 
 /** Épinglage retiré par « Trier automatiquement », à renvoyer pour annuler. */
@@ -482,13 +484,8 @@ export const api = {
   reportQueueEntry(entryId: number): Promise<void> {
     return request<void>("POST", `/api/remote/queue/${entryId}/report`);
   },
-  pinQueueEntry(entryId: number, position: number): Promise<QueueEntry> {
-    return request<QueueEntry>("PUT", `/api/remote/queue/${entryId}/position`, {
-      position,
-    });
-  },
-  unpinQueueEntry(entryId: number): Promise<QueueEntry> {
-    return request<QueueEntry>("DELETE", `/api/remote/queue/${entryId}/position`);
+  reorderQueue(pins: QueuePin[]): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("PUT", "/api/remote/queue/order", { pins });
   },
   advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
     return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);

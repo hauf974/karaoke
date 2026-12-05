@@ -18,19 +18,26 @@ describe("planMove", () => {
     expect(down.pins).toEqual([{ entry_id: 1, position: 2 }]);
   });
 
-  it("réépingle les tuiles épinglées décalées d'un rang", () => {
-    const entries = [entry(1), entry(2, true), entry(3), entry(4)];
-    const plan = planMove(entries, 4, 1)!;
-    expect(ids(plan.order)).toEqual([4, 1, 2, 3]);
-    expect(plan.pins).toEqual([
-      { entry_id: 4, position: 0 },
-      { entry_id: 2, position: 2 },
+  it("renvoie chaque épinglage à son rang affiché, même hors de la plage parcourue", () => {
+    const entries = [entry(1, true), entry(2), entry(3), entry(4, true)];
+    expect(planMove(entries, 3, 2)!.pins).toEqual([
+      { entry_id: 1, position: 0 },
+      { entry_id: 3, position: 1 },
+      { entry_id: 4, position: 3 },
     ]);
   });
 
-  it("ne touche pas aux épinglages hors de la plage parcourue", () => {
-    const entries = [entry(1, true), entry(2), entry(3), entry(4, true)];
-    expect(planMove(entries, 3, 2)!.pins).toEqual([{ entry_id: 3, position: 1 }]);
+  it("épinglages périmés : tri à l'ajout désactivé, deux chansons passées, E déposée sur D", () => {
+    // A à E épinglées de 0 à 4 ; A et B sont passées, C, D et E gardent des
+    // rangs stockés 2, 3 et 4 mais sont affichées aux rangs 0, 1 et 2.
+    const [c, d, e] = [entry(3, true), entry(4, true), entry(5, true)];
+    const plan = planMove([c, d, e], 5, 4)!;
+    expect(ids(plan.order)).toEqual([3, 5, 4]);
+    expect(plan.pins).toEqual([
+      { entry_id: 3, position: 0 },
+      { entry_id: 5, position: 1 },
+      { entry_id: 4, position: 2 },
+    ]);
   });
 
   it("ne fait rien sur place ou pour une tuile inconnue", () => {
