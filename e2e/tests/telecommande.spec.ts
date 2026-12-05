@@ -103,8 +103,8 @@ for (const viewport of PROFILES) {
 
       // Longue liste : seul l'onglet défile.
       await searchField(page).fill("refrain");
-      // La télécommande demande 20 résultats au plus (api.searchTracks).
-      await expect(resultTitles(page)).toHaveCount(20);
+      // Toute la liste, sans limite visible (seed : 24 « Refrain »).
+      await expect(resultTitles(page)).toHaveCount(24);
       const panel = page.locator("#remote-panel-search");
       const scrolled = await panel.evaluate((el) => {
         el.scrollTop = el.scrollHeight;
@@ -132,10 +132,14 @@ for (const viewport of PROFILES) {
       await expect(searchField(page)).toHaveValue("refrain");
       expect(await panel.evaluate((el) => el.scrollTop)).toBe(scrolled);
 
-      // Saisie vidée : retour aux plus chantées, toujours sans recherche à vide.
+      // Saisie vidée : un nouvel appel aux plus chantées, jamais de recherche à vide.
+      const mostPlayedCalls = () =>
+        searches.filter((url) => url.pathname === "/api/library/most-played").length;
+      const before = mostPlayedCalls();
+      expect(before).toBeGreaterThan(0);
       await searchField(page).fill("");
+      await expect.poll(mostPlayedCalls).toBe(before + 1);
       await expect(page.getByRole("heading", { name: "Les plus chantées" })).toBeVisible();
-      expect(searches.some((url) => url.pathname === "/api/library/most-played")).toBe(true);
       expect(emptySearches(searches)).toEqual([]);
 
       await context.close();
@@ -144,8 +148,9 @@ for (const viewport of PROFILES) {
     test("ordre des résultats", async ({ browser }) => {
       const { context, page } = await openRemote(browser, viewport);
 
+      // Titre et artiste se partagent les mots, puis le titre seul.
       await searchField(page).fill("cabrel mourir");
-      await expect(resultTitles(page).first()).toHaveText("Je l'aime à mourir");
+      await expect(resultTitles(page)).toHaveText(["Je l'aime à mourir", "Mourir comme Cabrel"]);
       await expect(page.locator(".track-row").first().locator(".track-row__artist")).toHaveText(
         "Francis Cabrel",
       );
@@ -174,6 +179,7 @@ for (const viewport of PROFILES) {
 
       await widen.click();
       await expect(lyricsSection.locator(".track-row__title")).toHaveText(["Chanson cachée"]);
+      await expectNoPageScroll(page);
       await page.screenshot({ path: `artifacts/screenshots/remote-paroles-${label}.png` });
 
       // Ouverte, elle suit la saisie ; vidée, elle se referme.
@@ -183,8 +189,15 @@ for (const viewport of PROFILES) {
       await expect(lyricsSection.getByText("Aucune parole ne correspond.")).toBeVisible();
       await searchField(page).fill("");
       await expect(lyricsSection).toHaveCount(0);
+      // Refermée : une nouvelle saisie ne relance pas la recherche dans les
+      // paroles, même une fois le délai anti-rafale (250 ms) écoulé.
+      const lyricsCalls = () =>
+        searches.filter((url) => url.pathname === "/api/library/lyrics-search").length;
+      const closedAt = lyricsCalls();
       await searchField(page).fill("funambule");
       await expect(widen).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(lyricsCalls()).toBe(closedAt);
       await expect(lyricsSection).toHaveCount(0);
 
       await context.close();
@@ -201,6 +214,7 @@ for (const viewport of PROFILES) {
       await sheet.getByLabel("Artiste").fill(`Artiste de recette ${label}`);
       await sheet.getByLabel("Titre").fill("Titre absent de la bibliothèque");
       await expectTabBarInView(page, viewport);
+      await expectNoPageScroll(page);
       await page.screenshot({ path: `artifacts/screenshots/remote-feuille-demande-${label}.png` });
       await sheet.getByRole("button", { name: "Envoyer" }).click();
 
@@ -223,6 +237,7 @@ for (const viewport of PROFILES) {
       const sheet = page.getByRole("dialog", { name: "Ajouter à la file" });
       await expect(sheet).toBeVisible();
       await sheet.getByRole("textbox").fill(singer);
+      await expectNoPageScroll(page);
       await page.screenshot({ path: `artifacts/screenshots/remote-feuille-ajout-${label}.png` });
       await sheet.getByRole("button", { name: "Ajouter", exact: true }).click();
 
@@ -245,9 +260,9 @@ for (const viewport of PROFILES) {
   });
 }
 
-// /join partage la recherche dynamique avec la télécommande (useLiveSearch) :
-// son ergonomie n'a pas changé, mais elle doit toujours trouver un titre.
-test("/join cherche toujours dans la bibliothèque", async ({ browser }) => {
+// /join partage la logique de recherche de la télécommande (useLiveSearch,
+// makeTrackListLoader) ; son ergonomie n'a pas changé.
+test("/join : plus chantées puis recherche", async ({ browser }) => {
   const admin = await loggedIn("admin");
   await expectStatus(await admin.put("/api/admin/settings", { data: { autonomous_mode: true } }), [200]);
   await admin.dispose();
@@ -257,7 +272,14 @@ test("/join cherche toujours dans la bibliothèque", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto(`/join?code=${code}`);
   await page.getByLabel("Votre prénom").fill("Client de recette");
+  const mostPlayed = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/client/most-played",
+  );
   await page.getByRole("button", { name: "Continuer" }).click();
+  // Champ vide : les plus chantées (section 5), par la route du client.
+  await mostPlayed;
+  await expect(page.getByText("Les plus chantées")).toBeVisible();
+  await expect(page.locator(".library-search__results button")).toHaveText([/Lignes très longues/]);
   await page.getByLabel("Chercher un titre").fill("chanson cachee");
   await expect(page.locator(".library-search__results button")).toHaveText([/Chanson cachée/]);
   await context.close();
