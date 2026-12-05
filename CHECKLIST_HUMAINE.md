@@ -24,6 +24,10 @@ Abandonné : mesure des temps d'import par étape. L'import est fait sur le PC C
 Télécommande (`/remote`) sur le téléphone de l'animateur :
 
 - [ ] La page ne défile jamais, la barre d'onglets reste visible, y compris quand le clavier virtuel est ouvert.
+- [ ] Sur iPhone (Safari) : barre d'onglets et feuilles d'ajout avec le clavier ouvert (Safari ignore le réglage de redimensionnement, le clavier passe par-dessus), marge sous la barre sur un iPhone à barre d'accueil.
+- [ ] Pas de zoom au double appui ni au toucher d'un champ, pas de rebond de la page sous iOS.
+- [ ] Le défilement au doigt dans un onglet est fluide et sa position est conservée en changeant d'onglet.
+- [ ] `/join` sur téléphone : pas de saut ni de contenu masqué sous la barre d'accueil quand le clavier s'ouvre (la balise viewport est commune à toutes les pages).
 - [ ] Le glisser-déposer des tuiles est fiable au doigt.
 - [ ] Le curseur de volume de la voix est facile à manipuler et revient à 0 à chaque nouvelle chanson.
 - [ ] Début, Lecture/Pause, Suivant et Attendre ont l'effet attendu sur l'écran du bar.

@@ -15,7 +15,7 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 ## Sprint en cours
 
-**Sprint 3** (télécommande, coquille et onglet Recherche).
+**Sprint 4** (onglets Lecture et Options).
 
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
@@ -44,7 +44,10 @@ Contrats des nouvelles routes et choix techniques : `docs/DECISIONS.md`, section
 - **2.4 Recherche dans les paroles.** Route séparée, index plein texte sur les paroles sans balises de minutage ni accents, tenu à jour à l'import, au remplacement et à l'édition des paroles.
 - **2.5 File.** Action « Attendre » sur la chanson en cours ; action « Trier automatiquement » qui retire tous les épinglages, avec annulation possible ; réglage `queue_auto_sort_on_add` (activé par défaut, ajout en fin de file sinon) ; volume de la voix remis à 0 à chaque nouvelle chanson.
 
-### Sprint 3 : télécommande, coquille et onglet Recherche
+### Sprint 3 : télécommande, coquille et onglet Recherche (terminé)
+
+Choix techniques : `docs/DECISIONS.md`, section « Sprint 3 ». Ajouté en cours de sprint : route `POST /api/remote/requests` (demande d'ajout de l'animateur, qui n'existait pas) et « Les plus chantées » sur `/join` quand le champ est vide.
+
 
 - **3.1 Coquille.** Page unique en `100dvh`, sans défilement de la page, barre d'onglets en bas (loupe, triangle, roue crantée), défilement interne par onglet, état conservé entre onglets, saisie à 16 px minimum.
 - **3.2 Onglet Recherche.** Les plus chantées par défaut (route `most-played`, jamais `tracks?q=` à vide ; prévoir le cas d'une liste vide tant que rien n'a été chanté), lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ». La recherche titre et artiste se relance à chaque lettre tapée (avec un court délai anti-rafale) ; celle dans les paroles ne démarre qu'au bouton, puis se relance elle aussi à chaque lettre tant que la section reste ouverte (validé par Arnaud le 5 décembre 2026).
@@ -55,7 +58,8 @@ Contrats des nouvelles routes et choix techniques : `docs/DECISIONS.md`, section
 - **4.1 Carte « En cours ».** Titre, artiste, chanteur, curseur de volume de la voix large, boutons Début, Lecture/Pause, Suivant, Attendre.
 - **4.2 File.** Tuiles (titre, artiste, chanteur), glisser-déposer au doigt avec poignée, défilement automatique près des bords, feuille d'options par tuile, plus aucun bouton monter ou descendre, « Trier automatiquement » fixé en bas avec « Annuler ».
 - **4.3 Onglet Options.** Soirée, heure de fin, arrêt à la fin de la chanson, réglages d'animation, emplacement réservé aux bandeaux.
-- **4.4 Administration.** Interrupteur « Tri automatique à l'ajout » dans /admin.
+- **4.4 Connexion perdue.** Bandeau « Connexion perdue » sur la télécommande (cahier, section 12), absent jusqu'ici, avec reconnexion automatique et affichage de l'état courant.
+- **4.5 Administration.** Interrupteur « Tri automatique à l'ajout » dans /admin.
   - Acceptation : Playwright mobile, glisser-déposer au toucher émulé, « Trier automatiquement » toujours visible.
 
 ### Sprint 5 : passe humaine
