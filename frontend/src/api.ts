@@ -234,6 +234,17 @@ export interface AdvancePayload {
   expected_entry_id?: number | null;
 }
 
+/** Épinglage retiré par « Trier automatiquement », à renvoyer pour annuler. */
+export interface QueuePin {
+  entry_id: number;
+  position: number;
+}
+
+export interface AutoSortResult {
+  previous_pins: QueuePin[];
+  queue: QueueEntry[];
+}
+
 export interface NextUp {
   queue_entry_id: number;
   track_id: number;
@@ -481,6 +492,25 @@ export const api = {
   },
   advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
     return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);
+  },
+  waitCurrent(expectedEntryId: number): Promise<AdvanceResult> {
+    return request<AdvanceResult>("POST", "/api/remote/queue/wait", {
+      expected_entry_id: expectedEntryId,
+    });
+  },
+  getCurrentEntry(): Promise<QueueEntry | null> {
+    return request<QueueEntry | null>("GET", "/api/remote/queue/current");
+  },
+  changeEntrySinger(entryId: number, singerName: string): Promise<QueueEntry> {
+    return request<QueueEntry>("PUT", `/api/remote/queue/${entryId}/singer`, {
+      singer_name: singerName,
+    });
+  },
+  autoSortQueue(): Promise<AutoSortResult> {
+    return request<AutoSortResult>("POST", "/api/remote/queue/auto-sort");
+  },
+  undoAutoSort(pins: QueuePin[]): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("POST", "/api/remote/queue/auto-sort/undo", { pins });
   },
   getNextUp(): Promise<NextUp | null> {
     return request<NextUp | null>("GET", "/api/remote/queue/next");

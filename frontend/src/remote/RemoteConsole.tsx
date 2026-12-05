@@ -1,13 +1,15 @@
 import { ReactNode, useEffect, useLayoutEffect, useState } from "react";
-import { EveningState, QueueEntry, TrackSummary, api } from "../api";
-import { EveningPanel } from "../components/EveningPanel";
-import { PlaybackControls } from "../components/PlaybackControls";
-import { QueueList } from "../components/QueueList";
+import { TrackSummary, api } from "../api";
 import { usePlayback } from "../player/usePlayback";
+import { AutoSortBar } from "./AutoSortBar";
 import { NO_EVENING_HINT } from "./messages";
+import { NowPlayingCard } from "./NowPlayingCard";
+import { OptionsTab } from "./OptionsTab";
+import { QueueBoard } from "./QueueBoard";
 import { REMOTE_ROOT_CLASS, addRootClass } from "./rootClass";
 import { SearchTab } from "./SearchTab";
 import { RemoteTab, TabBar, tabPanelId } from "./TabBar";
+import { useEveningSnapshot } from "./useEveningSnapshot";
 
 interface Props {
   onLogout: () => void;
@@ -17,16 +19,13 @@ interface Props {
 /** Télécommande de l'animateur (section 8) : une page à hauteur d'écran, sans
  * défilement propre, et trois onglets dont seul le contenu défile. Les
  * onglets restent montés : la saisie, la position de défilement et les
- * connexions temps réel survivent au changement d'onglet. Les onglets Lecture
- * et Options reprennent les composants existants, refaits au sprint 4. */
+ * connexions temps réel survivent au changement d'onglet. */
 export function RemoteConsole({ onLogout, loggingOut }: Props) {
-  const { state, send } = usePlayback();
+  const { state, send, connected, lost } = usePlayback();
   const [tab, setTab] = useState<RemoteTab>("search");
   const [track, setTrack] = useState<TrackSummary | null>(null);
-  const [evening, setEvening] = useState<EveningState | null>(null);
-  const [queue, setQueue] = useState<QueueEntry[]>([]);
-  const [refreshSignal, setRefreshSignal] = useState(0);
-  const [advancing, setAdvancing] = useState(false);
+  const trackId = state?.track_id ?? null;
+  const { evening, queue, current, refresh, showQueue } = useEveningSnapshot(trackId, connected);
 
   // Avant le premier affichage : pas d'image intermédiaire centrée par body.
   useLayoutEffect(() => addRootClass(document.documentElement, REMOTE_ROOT_CLASS), []);
@@ -35,7 +34,6 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
   // sélection locale : il reste correct après un rechargement de la page ou
   // une reconnexion, et suit les chargements faits depuis un autre appareil.
   useEffect(() => {
-    const trackId = state?.track_id ?? null;
     if (!trackId) {
       setTrack(null);
       return;
@@ -49,59 +47,52 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [state?.track_id]);
-
-  useEffect(() => {
-    if (!evening) {
-      setQueue([]);
-      return;
-    }
-    api
-      .getQueue()
-      .then(setQueue)
-      .catch(() => setQueue([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [evening?.id, refreshSignal]);
-
-  const refresh = () => setRefreshSignal((value) => value + 1);
-
-  const advance = async () => {
-    setAdvancing(true);
-    try {
-      await api.advanceQueue();
-      refresh();
-    } finally {
-      setAdvancing(false);
-    }
-  };
+  }, [trackId]);
 
   return (
     <div className="remote-shell">
+      {lost && (
+        <p className="remote-banner" role="alert">
+          Connexion perdue
+        </p>
+      )}
       <main className="remote-main">
         <TabPanel tab="search" active={tab}>
           <SearchTab evening={evening} onQueueChange={refresh} />
         </TabPanel>
-        <TabPanel tab="playback" active={tab} legacy>
-          <PlaybackControls state={state} send={send} track={track} />
+        <TabPanel tab="playback" active={tab}>
+          <NowPlayingCard
+            state={state}
+            send={send}
+            online={connected}
+            track={track}
+            current={current}
+            queue={queue}
+            onQueueChange={refresh}
+          />
+          <h2 className="remote-heading">File d'attente</h2>
           {evening ? (
-            <section className="queue-section">
-              <h2>File d'attente</h2>
-              <QueueList entries={queue} onChange={refresh} />
-              <button type="button" disabled={advancing} onClick={advance}>
-                Chanson suivante
-              </button>
-            </section>
+            <QueueBoard queue={queue} onReorder={showQueue} onQueueChange={refresh} />
           ) : (
             <p className="hint">{NO_EVENING_HINT}</p>
           )}
         </TabPanel>
-        <TabPanel tab="options" active={tab} legacy>
-          <EveningPanel evening={evening} onChange={setEvening} refreshSignal={refreshSignal} />
-          <button type="button" onClick={onLogout} disabled={loggingOut}>
-            {loggingOut ? "Déconnexion…" : "Se déconnecter"}
-          </button>
+        <TabPanel tab="options" active={tab}>
+          <OptionsTab
+            evening={evening}
+            track={track}
+            onEveningChange={refresh}
+            onLogout={onLogout}
+            loggingOut={loggingOut}
+          />
         </TabPanel>
       </main>
+      <AutoSortBar
+        hidden={tab !== "playback"}
+        disabled={!evening || queue.length < 2}
+        onSorted={showQueue}
+        onQueueChange={refresh}
+      />
       <TabBar active={tab} onChange={setTab} />
     </div>
   );
@@ -110,19 +101,14 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
 interface TabPanelProps {
   tab: RemoteTab;
   active: RemoteTab;
-  // Composants d'avant le sprint 3, stylés comme dans une carte (`.card`)
-  // jusqu'à leur refonte au sprint 4.
-  legacy?: boolean;
   children: ReactNode;
 }
 
 /** Onglet masqué par `visibility` et non par `display: none` : un élément
  * sans boîte perd sa position de défilement dans certains navigateurs. */
-function TabPanel({ tab, active, legacy = false, children }: TabPanelProps) {
+function TabPanel({ tab, active, children }: TabPanelProps) {
   const hidden = tab !== active;
-  const className = ["remote-panel", legacy && "remote-legacy", hidden && "remote-panel--hidden"]
-    .filter(Boolean)
-    .join(" ");
+  const className = hidden ? "remote-panel remote-panel--hidden" : "remote-panel";
   return (
     <section id={tabPanelId(tab)} role="tabpanel" className={className} aria-hidden={hidden}>
       {children}

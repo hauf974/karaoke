@@ -24,6 +24,9 @@ export interface UsePlaybackResult {
   state: PlaybackState | null;
   /** Faux juste après une coupure, en attendant la reconnexion automatique. */
   connected: boolean;
+  /** Vrai seulement après une coupure (ou un premier essai manqué), jusqu'à
+   * la reconnexion : rien à signaler pendant la toute première connexion. */
+  lost: boolean;
   send: (command: PlaybackCommand) => void;
 }
 
@@ -40,7 +43,7 @@ function socketUrl(): string {
  * rejouées (section 12 du cahier des charges) : on affiche juste l'état courant. */
 export function usePlayback(): UsePlaybackResult {
   const [state, setState] = useState<PlaybackState | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [link, setLink] = useState<"connecting" | "online" | "lost">("connecting");
   const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function usePlayback(): UsePlaybackResult {
 
       socket.addEventListener("open", () => {
         attempt = 0;
-        setConnected(true);
+        setLink("online");
       });
       socket.addEventListener("message", (event) => {
         try {
@@ -67,10 +70,10 @@ export function usePlayback(): UsePlaybackResult {
         }
       });
       socket.addEventListener("close", () => {
-        setConnected(false);
         if (cancelled) {
           return;
         }
+        setLink("lost");
         attempt += 1;
         const delay = Math.min(RECONNECT_MIN_MS * 2 ** attempt, RECONNECT_MAX_MS);
         timer = setTimeout(connect, delay);
@@ -95,5 +98,5 @@ export function usePlayback(): UsePlaybackResult {
     }
   };
 
-  return { state, connected, send };
+  return { state, connected: link === "online", lost: link === "lost", send };
 }

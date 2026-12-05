@@ -25,15 +25,13 @@ body {
   font-size: 1.4rem;
 }
 
-.card label,
-.remote-legacy label {
+.card label {
   display: block;
   margin-top: 1rem;
   font-size: 0.9rem;
 }
 
-.card input,
-.remote-legacy input {
+.card input {
   width: 100%;
   padding: 0.6rem 0.75rem;
   margin-top: 0.3rem;
@@ -45,8 +43,7 @@ body {
   box-sizing: border-box;
 }
 
-.card button,
-.remote-legacy button {
+.card button {
   margin-top: 1.5rem;
   width: 100%;
   padding: 0.75rem;
@@ -58,8 +55,7 @@ body {
   cursor: pointer;
 }
 
-.card button:disabled,
-.remote-legacy button:disabled {
+.card button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
@@ -239,28 +235,6 @@ td.reference {
   cursor: pointer;
 }
 
-.evening-panel {
-  margin-top: 1.5rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid #333345;
-}
-
-.evening-panel h2 {
-  font-size: 1.1rem;
-  margin: 0 0 0.5rem;
-}
-
-.evening-panel .row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.evening-panel .row label {
-  flex: 1;
-}
-
 .warning {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;
@@ -268,82 +242,6 @@ td.reference {
   background: #d63031;
   color: white;
   font-size: 0.85rem;
-}
-
-.queue-section {
-  margin-top: 1.5rem;
-}
-
-.queue-section h2 {
-  font-size: 1.1rem;
-  margin: 0 0 0.5rem;
-}
-
-.queue-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.queue-entry {
-  margin-bottom: 0.6rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 8px;
-  background: #15151f;
-}
-
-.queue-entry__info {
-  font-size: 0.9rem;
-}
-
-.queue-entry__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.5rem;
-}
-
-.queue-entry__actions button {
-  flex: 1 1 auto;
-  margin-top: 0;
-  padding: 0.4rem 0.5rem;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-.playback-controls {
-  margin-top: 1.5rem;
-}
-
-.playback-controls__now-playing {
-  margin: 0;
-  padding: 0.6rem 0.75rem;
-  border-radius: 8px;
-  background: #15151f;
-}
-
-.playback-controls .row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.playback-controls label {
-  display: block;
-  margin-top: 1rem;
-  font-size: 0.9rem;
-}
-
-.playback-controls input[type="range"] {
-  width: 100%;
-  margin-top: 0.3rem;
-}
-
-.playback-controls__beta {
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid #333345;
 }
 
 /* Écran de lecture (/screen) : neutralise le centrage global de `body`,
@@ -724,10 +622,6 @@ html.remote-locked body {
   visibility: hidden;
 }
 
-.remote-legacy > :first-child {
-  margin-top: 0;
-}
-
 .tab-bar {
   display: flex;
   flex-shrink: 0;
@@ -773,7 +667,9 @@ html.remote-locked body {
   box-sizing: border-box;
 }
 
-.search-tab__heading {
+/* Intertitre des onglets (Recherche, et la file de l'onglet Lecture). */
+.search-tab__heading,
+.remote-heading {
   margin: 1.25rem 0 0.5rem;
   font-size: 0.85rem;
   font-weight: 600;
@@ -974,4 +870,372 @@ html.remote-locked body {
 .singer-choice[aria-pressed="true"] {
   border-color: #a29bfe;
   background: #3b3570;
+}
+
+/* Bandeau de coupure de la télécommande (section 12) : élément du flux de
+   la coquille, la zone des onglets rétrécit d'autant ; la page ne défile pas. */
+.remote-banner {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  padding-top: calc(0.6rem + env(safe-area-inset-top));
+  background: #d63031;
+  color: white;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Carte « En cours » (remote/NowPlayingCard.tsx). */
+.now-playing {
+  padding: 1rem;
+  border-radius: 14px;
+  background: #1f1f2e;
+}
+
+.now-playing__info p,
+.now-playing__empty {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-playing__title {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.now-playing__artist,
+.now-playing__empty {
+  color: #9a9ab0;
+}
+
+.now-playing__info .now-playing__singer {
+  margin-top: 0.25rem;
+  color: #c8c3ff;
+  font-weight: 600;
+}
+
+.now-playing__slider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.now-playing__slider span {
+  flex: 0 0 6.5rem;
+  white-space: nowrap;
+}
+
+/* Curseur large et épais : une zone de 44 px de haut et un gros bouton,
+   faciles à saisir au doigt. */
+.now-playing__slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.now-playing__slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #3b3570;
+}
+
+.now-playing__slider input[type="range"]::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #3b3570;
+}
+
+.now-playing__slider input[type="range"]::-webkit-slider-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: -0.625rem;
+  border: 0;
+  border-radius: 50%;
+  background: #a29bfe;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.now-playing__slider input[type="range"]::-moz-range-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #a29bfe;
+}
+
+.now-playing__slider input[type="range"]:disabled {
+  opacity: 0.4;
+}
+
+.now-playing__buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.now-playing__button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.75rem;
+  border: 0;
+  border-radius: 12px;
+  background: #2d2a4a;
+  color: #f4f4f8;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.now-playing__button svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.now-playing__button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* File de l'onglet Lecture (remote/QueueBoard.tsx). */
+.queue-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.queue-tile {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 0.5rem;
+  border-radius: 12px;
+  background: #1f1f2e;
+}
+
+.queue-tile--on-hold {
+  opacity: 0.5;
+}
+
+/* Retour visuel pendant le glissement : la tuile saisie passe au-dessus. */
+.queue-tile--dragging {
+  z-index: 1;
+  opacity: 1;
+  background: #2d2a4a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  outline: 2px solid #a29bfe;
+}
+
+.queue-tile__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title singer"
+    "artist singer";
+  align-items: center;
+  column-gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 0 0.5rem 0.9rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.queue-tile__title,
+.queue-tile__artist,
+.queue-tile__singer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-tile__title {
+  grid-area: title;
+  font-weight: 600;
+}
+
+.queue-tile__artist {
+  grid-area: artist;
+  font-size: 0.85rem;
+  color: #9a9ab0;
+}
+
+.queue-tile__singer {
+  grid-area: singer;
+  max-width: 7rem;
+  color: #c8c3ff;
+  font-size: 0.9rem;
+}
+
+/* `touch-action: none` sur la poignée seule : le navigateur ne la prend pas
+   pour un défilement, alors que le reste de la tuile fait défiler la liste. */
+.queue-tile__handle {
+  flex: 0 0 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border: 0;
+  background: none;
+  color: #9a9ab0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.queue-tile__handle svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.entry-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* « Trier automatiquement » entre la zone des onglets et la barre
+   d'onglets : hors du défilement, toujours visible dans l'onglet Lecture. */
+.auto-sort-bar {
+  flex-shrink: 0;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid #333345;
+  background: #141420;
+}
+
+.auto-sort-bar .error {
+  margin: 0 0 0.5rem;
+}
+
+.auto-sort-bar__notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 0.25rem;
+  color: #c8c3ff;
+  font-size: 0.9rem;
+}
+
+.auto-sort-bar__undo {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  color: #a29bfe;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auto-sort-bar__sort {
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid #6c5ce7;
+  border-radius: 10px;
+  background: #1f1f2e;
+  color: #f4f4f8;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auto-sort-bar__sort:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Onglet Options (remote/OptionsTab.tsx) : blocs compacts. */
+.options-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.options-tab > .error {
+  margin: 0;
+}
+
+.option-block {
+  padding: 0.75rem 1rem 1rem;
+  border-radius: 14px;
+  background: #1f1f2e;
+}
+
+.option-block h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.option-block .hint {
+  margin: 0 0 0.5rem;
+}
+
+.option-block input[type="datetime-local"] {
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border-radius: 10px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  box-sizing: border-box;
+}
+
+.option-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.option-row > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.option-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.option-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.option-switch input {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: #6c5ce7;
+}
+
+.option-block .secondary-button,
+.option-block .sheet__action {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.option-row .secondary-button {
+  margin-top: 0;
 }

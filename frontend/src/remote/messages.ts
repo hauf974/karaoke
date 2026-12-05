@@ -13,3 +13,10 @@ export function requestErrorMessage(err: unknown): string {
   }
   return err.code ? clientErrorMessage(err.detail) : err.message;
 }
+
+/** Message d'un refus d'action de la télécommande : le texte de l'API
+ * (« Ce chanteur a déjà 3 chansons en attente », par exemple), sinon un
+ * message générique (coupure réseau). */
+export function actionErrorMessage(err: unknown): string {
+  return err instanceof ApiError ? err.message : "Action impossible, réessayez.";
+}
