@@ -29,6 +29,11 @@ Télécommande (`/remote`) sur le téléphone de l'animateur :
 - [ ] Le défilement au doigt dans un onglet est fluide et sa position est conservée en changeant d'onglet.
 - [ ] `/join` sur téléphone : pas de saut ni de contenu masqué sous la barre d'accueil quand le clavier s'ouvre (la balise viewport est commune à toutes les pages).
 - [ ] Le glisser-déposer des tuiles est fiable au doigt.
+- [ ] Sur iPhone (Safari) et Android (Chrome) : saisir une tuile par sa poignée ne fait pas défiler la liste, et le défilement automatique près des bords n'est ni trop lent ni trop rapide.
+- [ ] Wi-Fi coupé ou téléphone mis en veille : le bandeau « Connexion perdue » apparaît, puis disparaît à la reconnexion (jusqu'à 10 secondes) avec l'état à jour.
+- [ ] Deux téléphones animateurs : un changement fait sur l'un apparaît sur l'autre en 15 secondes au plus ; un glisser sur une file périmée affiche « La file a changé entre-temps » sans désordre.
+- [ ] Le champ d'heure de fin s'affiche sur 24 heures avec la langue du téléphone, et la mention « demain » apparaît pour une heure de fin après minuit.
+- [ ] Noms de chanteurs longs et longue liste de prénoms dans la feuille : lisibles et utilisables.
 - [ ] Le curseur de volume de la voix est facile à manipuler et revient à 0 à chaque nouvelle chanson.
 - [ ] Début, Lecture/Pause, Suivant et Attendre ont l'effet attendu sur l'écran du bar.
 - [ ] « Trier automatiquement » puis « Annuler » rétablit l'ordre précédent.

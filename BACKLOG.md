@@ -15,7 +15,7 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 ## Sprint en cours
 
-**Sprint 4** (onglets Lecture et Options).
+**Sprint 5** : passe humaine par Arnaud (`CHECKLIST_HUMAINE.md`, partie A puis partie B). Le jalon 7 est entièrement développé.
 
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
@@ -53,7 +53,10 @@ Choix techniques : `docs/DECISIONS.md`, section « Sprint 3 ». Ajouté en cours
 - **3.2 Onglet Recherche.** Les plus chantées par défaut (route `most-played`, jamais `tracks?q=` à vide ; prévoir le cas d'une liste vide tant que rien n'a été chanté), lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ». La recherche titre et artiste se relance à chaque lettre tapée (avec un court délai anti-rafale) ; celle dans les paroles ne démarre qu'au bouton, puis se relance elle aussi à chaque lettre tant que la section reste ouverte (validé par Arnaud le 5 décembre 2026).
   - Acceptation : Playwright en 360x640 et 390x844, aucune barre de défilement de page, barre d'onglets toujours visible, ordre des résultats vérifié.
 
-### Sprint 4 : onglets Lecture et Options
+### Sprint 4 : onglets Lecture et Options (terminé)
+
+Choix techniques : `docs/DECISIONS.md`, section « Sprint 4 ». Ajouté en cours de sprint : réordonnancement atomique (`PUT /api/remote/queue/order`, refusé si la file affichée est périmée), modification du chanteur d'une entrée, temps restant rétabli, heure de fin saisie en heure seule avec mention « demain ».
+
 
 - **4.1 Carte « En cours ».** Titre, artiste, chanteur, curseur de volume de la voix large, boutons Début, Lecture/Pause, Suivant, Attendre.
 - **4.2 File.** Tuiles (titre, artiste, chanteur), glisser-déposer au doigt avec poignée, défilement automatique près des bords, feuille d'options par tuile, plus aucun bouton monter ou descendre, « Trier automatiquement » fixé en bas avec « Annuler ».
@@ -68,7 +71,8 @@ Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvé
 
 ## Plus tard (non planifié)
 
-- Dette technique : deux entrées épinglées à la même position ont un ordre indéterminé entre elles (modèle d'épinglage hérité du jalon 4).
+- Dette technique : deux entrées épinglées à la même position ont un ordre indéterminé entre elles. Le glisser-déposer renormalise désormais les rangs, mais « Attendre », la reprise après redémarrage et l'annulation du tri peuvent encore en produire.
+- La file n'est pas diffusée en temps réel : avec plusieurs appareils, un changement fait ailleurs apparaît en 15 secondes au plus.
 
 - Mode autonome : vérifications de la partie C de la checklist, puis ergonomie de `/join`.
 - Refonte de la page d'administration et paramétrage des bandeaux.
