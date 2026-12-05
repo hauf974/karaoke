@@ -1,7 +1,14 @@
 import pytest
 
 from app.models import ImportChannel, ImportJob, ImportStatus
-from app.song_requests import TrackAlreadyInLibrary, create_song_request
+from fastapi import HTTPException
+
+from app.song_requests import (
+    SongRequestCreate,
+    TrackAlreadyInLibrary,
+    create_song_request,
+    submit_song_request,
+)
 from tests.conftest import REMOTE_PASSWORD
 
 REQUESTS_URL = "/api/remote/requests"
@@ -72,3 +79,23 @@ def test_create_song_request_raises_when_track_exists(client, make_track):
                 session, artist="edith piaf", title="la vie en rose", channel=ImportChannel.ANIMATOR
             )
     assert raised.value.track_id == track.id
+
+
+def test_submit_song_request_commits_or_answers_conflict(client, make_track):
+    track = make_track(artist="Dalida", title="Mourir sur scène")
+    with client.app.state.session_factory() as session:
+        created = submit_song_request(
+            session,
+            SongRequestCreate(artist=" Barbara ", title="Göttingen"),
+            channel=ImportChannel.ANIMATOR,
+        )
+        assert created.artist == "Barbara"
+        assert session.get(ImportJob, created.id) is not None
+        with pytest.raises(HTTPException) as raised:
+            submit_song_request(
+                session,
+                SongRequestCreate(artist="dalida", title="mourir sur scene"),
+                channel=ImportChannel.CLIENT,
+            )
+    assert raised.value.status_code == 409
+    assert raised.value.detail == {"code": "track_exists", "track_id": track.id}

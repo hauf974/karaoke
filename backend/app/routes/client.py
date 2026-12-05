@@ -29,13 +29,18 @@ from ..queue import (
     get_open_evening,
     register_client_singer,
 )
-from ..song_requests import OPEN_REQUEST_STATUSES, TrackAlreadyInLibrary, create_song_request
+from ..song_requests import (
+    OPEN_REQUEST_STATUSES,
+    Name,
+    SongRequestCreate,
+    SongRequestRead,
+    submit_song_request,
+)
 from .admin_settings import SettingsRead, read_settings
 from .library import TrackSummary, search_library
 
 router = APIRouter(prefix="/client", tags=["client"])
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
 
 # Statuts qui comptent encore comme « en attente » pour le client (section 2) :
@@ -250,45 +255,22 @@ def post_queue(
     return _read_client_entry(session, entry)
 
 
-class RequestCreate(BaseModel):
-    artist: Name
-    title: Name
-
-
-class ClientRequestRead(BaseModel):
-    id: int
-    artist: str | None
-    title: str | None
-
-
 @router.post(
-    "/requests", response_model=ClientRequestRead, status_code=status.HTTP_201_CREATED
+    "/requests", response_model=SongRequestRead, status_code=status.HTTP_201_CREATED
 )
 def post_request(
-    payload: RequestCreate,
+    payload: SongRequestCreate,
     ctx: ClientContext = Depends(require_client),
     session: Session = Depends(get_session),
-) -> ClientRequestRead:
-    try:
-        job = create_song_request(
-            session,
-            artist=payload.artist,
-            title=payload.title,
-            channel=ImportChannel.CLIENT,
-            device_id=ctx.device_id,
-        )
-    except TrackAlreadyInLibrary as exists:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            detail={"code": "track_exists", "track_id": exists.track_id},
-        )
-    session.commit()
-    return ClientRequestRead(id=job.id, artist=job.artist, title=job.title)
+) -> SongRequestRead:
+    return submit_song_request(
+        session, payload, channel=ImportChannel.CLIENT, device_id=ctx.device_id
+    )
 
 
 class ClientMineRead(BaseModel):
     queue: list[ClientQueueEntryRead]
-    requests: list[ClientRequestRead]
+    requests: list[SongRequestRead]
 
 
 @router.get("/mine", response_model=ClientMineRead)
@@ -315,8 +297,5 @@ def get_mine(
     ).all()
     return ClientMineRead(
         queue=queue,
-        requests=[
-            ClientRequestRead(id=job.id, artist=job.artist, title=job.title)
-            for job in requests
-        ],
+        requests=[SongRequestRead.from_job(job) for job in requests],
     )
