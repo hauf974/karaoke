@@ -17,6 +17,13 @@ describe("parseErrorBody", () => {
     });
   });
 
+  it("résume une erreur de validation (422) en « Saisie invalide. »", () => {
+    const body = JSON.stringify({
+      detail: [{ type: "string_too_short", loc: ["body", "artist"], msg: "String should have at least 1 character" }],
+    });
+    expect(parseErrorBody(body, "Unprocessable Entity")).toEqual({ message: "Saisie invalide." });
+  });
+
   it("rend le texte brut d'un corps non JSON, ou le statut s'il est vide", () => {
     expect(parseErrorBody("Bad Gateway", "x")).toEqual({ message: "Bad Gateway" });
     expect(parseErrorBody("", "Internal Server Error")).toEqual({

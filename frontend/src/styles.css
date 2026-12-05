@@ -764,6 +764,7 @@ html.remote-locked body {
 
 .search-tab__field {
   width: 100%;
+  min-height: 3rem;
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
   border: 1px solid #333345;

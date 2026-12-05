@@ -4,6 +4,7 @@ import { EveningPanel } from "../components/EveningPanel";
 import { PlaybackControls } from "../components/PlaybackControls";
 import { QueueList } from "../components/QueueList";
 import { usePlayback } from "../player/usePlayback";
+import { NO_EVENING_HINT } from "./messages";
 import { REMOTE_ROOT_CLASS, addRootClass } from "./rootClass";
 import { SearchTab } from "./SearchTab";
 import { RemoteTab, TabBar, tabPanelId } from "./TabBar";
@@ -91,7 +92,7 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
               </button>
             </section>
           ) : (
-            <p className="hint">Aucune soirée en cours : ouvrez-la dans l'onglet Options.</p>
+            <p className="hint">{NO_EVENING_HINT}</p>
           )}
         </TabPanel>
         <TabPanel tab="options" active={tab} legacy>

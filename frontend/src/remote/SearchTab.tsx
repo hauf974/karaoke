@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { EveningState, TrackSummary, api } from "../api";
 import { AddToQueueForm } from "../components/AddToQueueForm";
 import { keepLyricsOpen, makeTrackListLoader } from "../search/trackList";
-import { useLiveSearch } from "../search/useLiveSearch";
+import { SEARCH_ERROR_MESSAGE, useLiveSearch } from "../search/useLiveSearch";
+import { NO_EVENING_HINT } from "./messages";
 import { RequestForm } from "./RequestForm";
 import { Sheet } from "./Sheet";
 import { TrackRow } from "./TrackRow";
@@ -29,8 +30,11 @@ export function SearchTab({ evening, onQueueChange }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const lyricsVisible = keepLyricsOpen(lyricsOpen, query);
-  const { result: list } = useLiveSearch(query, loadTrackList);
-  const { result: lyricsTracks } = useLiveSearch(lyricsVisible ? query.trim() : null, api.searchLyrics);
+  const { result: list, error: listError } = useLiveSearch(query, loadTrackList);
+  const { result: lyricsTracks, error: lyricsError } = useLiveSearch(
+    lyricsVisible ? query.trim() : null,
+    api.searchLyrics,
+  );
 
   useEffect(() => {
     if (!lyricsVisible) {
@@ -77,6 +81,7 @@ export function SearchTab({ evening, onQueueChange }: Props) {
             : "Aucun titre ni artiste ne correspond."}
         </p>
       )}
+      {listError && <p className="error">{SEARCH_ERROR_MESSAGE}</p>}
 
       <div className="search-tab__more">
         <button type="button" className="secondary-button" onClick={() => setSheet({ kind: "request" })}>
@@ -100,6 +105,7 @@ export function SearchTab({ evening, onQueueChange }: Props) {
             </ul>
           )}
           {lyricsTracks?.length === 0 && <p className="hint">Aucune parole ne correspond.</p>}
+          {lyricsError && <p className="error">{SEARCH_ERROR_MESSAGE}</p>}
         </section>
       )}
 
@@ -122,7 +128,7 @@ export function SearchTab({ evening, onQueueChange }: Props) {
               }}
             />
           ) : (
-            <p className="hint">Aucune soirée en cours : ouvrez-la dans l'onglet Options.</p>
+            <p className="hint">{NO_EVENING_HINT}</p>
           )}
         </Sheet>
       )}

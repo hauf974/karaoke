@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
-import { ApiError, api } from "../api";
-import { REQUEST_CREATED_MESSAGE, clientErrorMessage } from "../client/messages";
+import { api } from "../api";
+import { REQUEST_CREATED_MESSAGE } from "../client/messages";
+import { requestErrorMessage } from "./messages";
 
 /** « Faire une demande d'ajout » (section 5) : deux champs et « Envoyer ».
  * Même route côté serveur que le client (règles et codes d'erreur
@@ -23,7 +24,7 @@ export function RequestForm({ onSent }: { onSent: (message: string) => void }) {
       await api.createRemoteRequest(artist.trim(), title.trim());
       onSent(REQUEST_CREATED_MESSAGE);
     } catch (err) {
-      setError(err instanceof ApiError ? clientErrorMessage(err.detail) : "Erreur inattendue.");
+      setError(requestErrorMessage(err));
     } finally {
       setBusy(false);
     }

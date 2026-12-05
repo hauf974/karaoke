@@ -3,6 +3,13 @@ import { ApiError, ClientMine, ClientState, TrackSummary, api } from "../api";
 import { LibrarySearch } from "../components/LibrarySearch";
 import { clientErrorMessage, clientStatusMessage, REQUEST_CREATED_MESSAGE } from "../client/messages";
 import { readJoinCode } from "../client/joinUrl";
+import { makeTrackListLoader } from "../search/trackList";
+
+// Section 5 : « Les plus chantées » si le champ est vide, comme la télécommande.
+const loadClientTrackList = makeTrackListLoader({
+  mostPlayed: api.clientMostPlayed,
+  search: api.searchClientTracks,
+});
 
 /** Interface client du mode autonome (section 2, section 5) : pas de mot de
 
@@ -149,7 +156,7 @@ function ClientConsole({
         <p className="hint">Dernière chanson passée, merci !</p>
       )}
       {feedback && <p className="hint">{feedback}</p>}
-      <LibrarySearch search={api.searchClientTracks} onSelect={addTrack} />
+      <LibrarySearch load={loadClientTrackList} onSelect={addTrack} />
       <AbsentTrackPrompt onRequest={(artist, title) => setRequestDraft({ artist, title })} />
       {requestDraft && (
         <RequestConfirm

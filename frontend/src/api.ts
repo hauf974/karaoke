@@ -242,10 +242,13 @@ export interface NextUp {
   singer_name: string;
 }
 
+export const INVALID_INPUT_MESSAGE = "Saisie invalide.";
+
 /** Lit le corps d'une réponse en erreur de FastAPI. Les routes client
  * (jalon 5) renvoient {"detail": {"code": "...", ...}}, pour que le front
  * choisisse le message exact du cahier des charges ; les autres renvoient
- * {"detail": "texte"}, affiché tel quel plutôt que le JSON brut. */
+ * {"detail": "texte"}, affiché tel quel plutôt que le JSON brut ; un tableau
+ * est l'erreur de validation de FastAPI (422), illisible telle quelle. */
 export function parseErrorBody(
   text: string,
   fallback: string,
@@ -254,6 +257,9 @@ export function parseErrorBody(
     const parsed = JSON.parse(text) as { detail?: unknown };
     if (typeof parsed.detail === "string") {
       return { message: parsed.detail };
+    }
+    if (Array.isArray(parsed.detail)) {
+      return { message: INVALID_INPUT_MESSAGE };
     }
     if (parsed.detail && typeof parsed.detail === "object") {
       return { message: text, detail: parsed.detail as ApiErrorDetail };
@@ -392,7 +398,8 @@ export const api = {
     return request<LyricsResponse>("GET", `/api/library/tracks/${trackId}/lyrics`);
   },
   searchTracks(query: string): Promise<TrackSummary[]> {
-    const params = new URLSearchParams({ q: query, limit: "20" });
+    // Limite maximale de la route : toute la liste doit pouvoir défiler.
+    const params = new URLSearchParams({ q: query, limit: "200" });
     return request<TrackSummary[]>("GET", `/api/library/tracks?${params.toString()}`);
   },
   mostPlayed(): Promise<TrackSummary[]> {
@@ -505,6 +512,9 @@ export const api = {
   searchClientTracks(query: string): Promise<TrackSummary[]> {
     const params = new URLSearchParams({ q: query, limit: "20" });
     return request<TrackSummary[]>("GET", `/api/client/tracks?${params.toString()}`);
+  },
+  clientMostPlayed(): Promise<TrackSummary[]> {
+    return request<TrackSummary[]>("GET", "/api/client/most-played?limit=20");
   },
   addToClientQueue(trackId: number): Promise<ClientQueueEntry> {
     return request<ClientQueueEntry>("POST", "/api/client/queue", { track_id: trackId });

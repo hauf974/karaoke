@@ -1,22 +1,23 @@
 import { useState } from "react";
 import { TrackSummary } from "../api";
-import { useLiveSearch } from "../search/useLiveSearch";
+import { TrackList } from "../search/trackList";
+import { SEARCH_ERROR_MESSAGE, useLiveSearch } from "../search/useLiveSearch";
 
 interface Props {
   onSelect: (track: TrackSummary) => void;
-  // Route de recherche du client, sans les pistes « à vérifier » (section 5).
-  search: (query: string) => Promise<TrackSummary[]>;
+  // Plus chantées si la saisie est vide, recherche sinon (`makeTrackListLoader`
+  // sur les routes du client, sans les pistes « à vérifier », section 5).
+  load: (query: string) => Promise<TrackList>;
 }
 
 /** Champ de recherche de l'interface client (/join). La télécommande a son
- * propre onglet Recherche depuis le sprint 3 (`remote/SearchTab.tsx`), avec la
- * même recherche dynamique (`useLiveSearch`) ; les deux convergeront quand
- * l'ergonomie de /join sera reprise. */
-export function LibrarySearch({ onSelect, search }: Props) {
+ * propre onglet (`remote/SearchTab.tsx`) : deux composants, une seule logique
+ * de recherche (`useLiveSearch`, `makeTrackListLoader`), décision du product
+ * owner au sprint 3 ; l'ergonomie de /join sera reprise plus tard. */
+export function LibrarySearch({ onSelect, load }: Props) {
   const [query, setQuery] = useState("");
-  // Une saisie vide liste toute la bibliothèque (comportement du jalon 5).
-  const { result, loading } = useLiveSearch(query, search);
-  const results = result ?? [];
+  const { result, loading, error } = useLiveSearch(query, load);
+  const results = result?.tracks ?? [];
 
   return (
     <div className="library-search">
@@ -30,6 +31,8 @@ export function LibrarySearch({ onSelect, search }: Props) {
         />
       </label>
       {loading && <p className="hint">Recherche…</p>}
+      {error && <p className="error">{SEARCH_ERROR_MESSAGE}</p>}
+      {result?.source === "most-played" && <p className="hint">Les plus chantées</p>}
       <ul className="library-search__results">
         {results.map((track) => (
           <li key={track.id}>
@@ -39,7 +42,7 @@ export function LibrarySearch({ onSelect, search }: Props) {
             </button>
           </li>
         ))}
-        {!loading && results.length === 0 && <li className="hint">Aucun résultat.</li>}
+        {result && results.length === 0 && <li className="hint">Aucun résultat.</li>}
       </ul>
     </div>
   );
