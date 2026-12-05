@@ -235,6 +235,7 @@ def post_queue(
             track_id=payload.track_id,
             singer=ctx.singer,
             limit=ctx.settings.queue_limit_per_singer,
+            auto_sort=ctx.settings.queue_auto_sort_on_add,
         )
     except DuplicateTrackError:
         session.rollback()

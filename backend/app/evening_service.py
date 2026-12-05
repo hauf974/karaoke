@@ -8,7 +8,14 @@ from .history import record_play
 from .models import Evening, EveningStatus, QueueEntry, QueueStatus, Track
 from .models.base import utcnow
 from .playback import LoadCommand, PauseCommand, PlaybackHub, PlayCommand, StopCommand
-from .queue import get_open_evening, mark_done, mark_playing, ordered_queue, pick_next
+from .queue import (
+    get_open_evening,
+    mark_done,
+    mark_playing,
+    ordered_queue,
+    pick_next,
+    pin_first,
+)
 
 # Le karaoké ne démarre jamais avant 20 h et l'établissement ferme à 2 h :
 # 12 heures après l'ouverture couvre toute soirée réelle (section 11).
@@ -118,6 +125,29 @@ def can_still_accept(evening: Evening, estimated_end: datetime) -> bool:
     return estimated_end <= evening.end_time
 
 
+class NoSongToSwapError(Exception):
+    """« Attendre » exige une chanson en cours et une chanson suivante."""
+
+
+def current_entry(session: Session, evening: Evening) -> QueueEntry | None:
+    return session.scalars(
+        select(QueueEntry).where(
+            QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
+        )
+    ).first()
+
+
+def _start(session: Session, entry: QueueEntry) -> None:
+    """Passe une entrée en lecture et la consigne dans la mémoire des soirées."""
+    mark_playing(entry)
+    record_play(session, entry)
+
+
+async def _load_and_play(hub: PlaybackHub, entry: QueueEntry) -> None:
+    await hub.apply_command(LoadCommand(track_id=entry.track_id), sender=None)
+    await hub.apply_command(PlayCommand(), sender=None)
+
+
 async def advance_evening(
     session: Session,
     evening: Evening,
@@ -138,24 +168,37 @@ async def advance_evening(
         await hub.apply_command(PauseCommand(), sender=None)
         return None
 
-    current = session.scalars(
-        select(QueueEntry).where(
-            QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
-        )
-    ).first()
+    current = current_entry(session, evening)
     if current is not None:
         mark_done(current)
 
     next_entry = pick_next(session, evening)
     if next_entry is not None:
-        mark_playing(next_entry)
-        record_play(session, next_entry)
+        _start(session, next_entry)
     evening.stop_after_current = False
     session.commit()
 
     if next_entry is not None:
-        await hub.apply_command(LoadCommand(track_id=next_entry.track_id), sender=None)
-        await hub.apply_command(PlayCommand(), sender=None)
+        await _load_and_play(hub, next_entry)
     else:
         await hub.apply_command(StopCommand(), sender=None)
+    return next_entry
+
+
+async def wait_current(session: Session, evening: Evening, hub: PlaybackHub) -> QueueEntry:
+    """« Attendre » (section 3) : la chanson en cours repasse en attente, épinglée
+
+    juste après la suivante, qui démarre aussitôt. Sa reprise ultérieure ne
+    sera pas comptée une seconde fois dans la mémoire des soirées.
+    """
+    current = current_entry(session, evening)
+    next_entry = pick_next(session, evening)
+    if current is None or next_entry is None:
+        raise NoSongToSwapError()
+    current.status = QueueStatus.WAITING
+    _start(session, next_entry)
+    # La suivante étant désormais en lecture, « juste après elle » est la tête de file.
+    pin_first(ordered_queue(session, evening), current)
+    session.commit()
+    await _load_and_play(hub, next_entry)
     return next_entry

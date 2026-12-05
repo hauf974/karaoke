@@ -10,6 +10,7 @@ from app.queue import (
     QueueLimitError,
     add_to_queue,
     build_order,
+    end_position,
     find_singer_by_device,
     get_or_create_singer,
     hold,
@@ -18,12 +19,15 @@ from app.queue import (
     ordered_queue,
     pick_next,
     pin,
+    pin_first,
     postpone,
     register_client_singer,
     remove,
+    restore_pins,
     resume,
     songs_sung_counts,
     unpin,
+    unpin_all,
 )
 
 
@@ -323,3 +327,49 @@ def test_pin_and_unpin(session):
 
     unpin(entry)
     assert entry.manual_position is None
+
+
+class Pinned:
+    def __init__(self, entry_id, manual_position=None):
+        self.id = entry_id
+        self.manual_position = manual_position
+
+
+def test_end_position_is_after_entries_and_after_every_pin():
+    assert end_position([]) == 0
+    assert end_position([Pinned(1), Pinned(2)]) == 2
+    # Une file raccourcie garde un épinglage lointain : on se place après lui.
+    assert end_position([Pinned(1, 5), Pinned(2)]) == 6
+
+
+def test_add_without_auto_sort_pins_at_the_end(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    first = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    second = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    # Julie n'a jamais chanté : le tri automatique la placerait en tête.
+    third = add_to_queue(
+        session, evening, track_id=make_track(session).id, singer=julie, auto_sort=False
+    )
+
+    assert third.manual_position == 2
+    assert ordered_queue(session, evening) == [first, second, third]
+
+
+def test_pin_first_shifts_other_pins():
+    head, pinned, floating = Pinned(1, 3), Pinned(2, 0), Pinned(3)
+    pin_first([head, pinned, floating], head)
+    assert (head.manual_position, pinned.manual_position, floating.manual_position) == (0, 1, None)
+
+
+def test_unpin_all_then_restore_pins():
+    a, b, c = Pinned(1, 0), Pinned(2), Pinned(3, 2)
+
+    previous = unpin_all([a, b, c])
+    assert previous == [(1, 0), (3, 2)]
+    assert [entry.manual_position for entry in (a, b, c)] == [None, None, None]
+
+    b.manual_position = 4  # déplacé entre le tri et l'annulation
+    restore_pins([a, b, c], previous + [(99, 1)])
+    assert [entry.manual_position for entry in (a, b, c)] == [0, None, 2]

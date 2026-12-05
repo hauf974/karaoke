@@ -1,7 +1,11 @@
+import asyncio
+from contextlib import nullcontext
+from types import SimpleNamespace
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from app.playback import quantize_speed
+from app.playback import LoadCommand, PlaybackHub, SettingsCommand, quantize_speed
 from tests.conftest import ADMIN_PASSWORD, REMOTE_PASSWORD
 
 URL = "/api/playback/ws"
@@ -46,6 +50,14 @@ class TestQuantizeSpeed:
     )
     def test_quantize(self, value, expected):
         assert quantize_speed(value) == expected
+
+
+def test_load_resets_vocal_volume():
+    hub = PlaybackHub(lambda: nullcontext(SimpleNamespace(get=lambda *_: None)))
+    asyncio.run(hub.apply_command(SettingsCommand(vocal_volume=0.7, semitones=2), sender=None))
+    asyncio.run(hub.apply_command(LoadCommand(track_id=3), sender=None))
+    state = hub.snapshot()
+    assert (state.track_id, state.vocal_volume, state.semitones) == (3, 0.0, 2)
 
 
 class TestAuthorisation:

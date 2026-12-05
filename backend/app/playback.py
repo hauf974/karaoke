@@ -108,6 +108,8 @@ class PlaybackHub:
             state.track_id = command.track_id
             state.playing = False
             state.position_seconds = 0.0
+            # Chaque nouvelle chanson repart en instrumental pur (section 8).
+            state.vocal_volume = 0.0
         elif isinstance(command, PlayCommand):
             state.playing = True
         elif isinstance(command, PauseCommand):
