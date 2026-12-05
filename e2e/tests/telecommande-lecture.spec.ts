@@ -469,8 +469,10 @@ for (const viewport of PROFILES) {
       const endTime = await (await remote.get("/api/remote/evening")).json();
       const end = new Date(endTime.end_time);
       expect([end.getHours(), end.getMinutes()]).toEqual([23, 30]);
-      expect(end.getTime()).toBeGreaterThan(Date.now());
-      expect(end.getTime() - Date.now()).toBeLessThanOrEqual(24 * 3600 * 1000);
+      // Occurrence la plus proche : de 6 heures avant à 18 heures après.
+      const offsetHours = (end.getTime() - Date.now()) / 3_600_000;
+      expect(offsetHours).toBeGreaterThanOrEqual(-6);
+      expect(offsetHours).toBeLessThan(18);
       await expect(endField).toHaveValue("23:30");
       await expect(options.getByText(/fin estimée vers \d{2}:\d{2}$/)).toBeVisible();
       await expect(options.getByText(/AM|PM/)).toHaveCount(0);
@@ -527,6 +529,26 @@ test("glisser parmi des tuiles épinglées aux rangs périmés", async ({ browse
   await expect.poll(async () => (await serverQueue()).map((entry) => entry.title)).toEqual([d, c, e]);
   await expect(tileTitles(page)).toHaveText([d, c, e]);
   await page.screenshot({ path: "artifacts/screenshots/remote-file-epinglages-360x640.png" });
+
+  // La file change ailleurs sans changer de chanson (retrait depuis un autre
+  // appareil) : l'affichage est périmé, le dépôt est refusé, la file relue.
+  // Relecture périodique bloquée jusqu'au dépôt, pour que l'affichage reste
+  // périmé quel que soit le moment où tombe la minuterie de 15 secondes.
+  let dropSent = false;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/remote/queue/order")) {
+      dropSent = true;
+    }
+  });
+  await page.route(/\/api\/remote\/queue$/, (route) => (dropSent ? route.continue() : route.abort()));
+  const removed = (await serverQueue()).find((entry) => entry.title === e)!;
+  await expectStatus(await remote.delete(`/api/remote/queue/${removed.id}`), [204]);
+  await touchDrag(page, handleOf(page, d), await centerY(handleOf(page, c)));
+  await expect(page.getByRole("status").filter({ hasText: "La file a changé entre-temps" })).toBeVisible();
+  await expect(tileTitles(page)).toHaveText([d, c]);
+  expect((await serverQueue()).map((entry) => entry.title)).toEqual([d, c]);
+  await expectNoPageScroll(page);
+  await page.screenshot({ path: "artifacts/screenshots/remote-file-changee-360x640.png" });
   await context.close();
 });
 
