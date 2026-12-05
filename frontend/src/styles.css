@@ -1212,6 +1212,22 @@ html.remote-locked body {
   box-sizing: border-box;
 }
 
+/* Champ d'heure de fin et sa mention « demain » éventuelle. */
+.option-clock {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.option-clock input {
+  flex: 1;
+}
+
+.option-clock span {
+  color: #c8c3ff;
+  font-size: 0.9rem;
+}
+
 .option-row {
   display: flex;
   gap: 0.5rem;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EveningState, TrackSummary, api } from "../api";
-import { formatClock, fromClockValue, toClockValue } from "../time";
+import { formatClock, fromClockValue, isTomorrow, toClockValue } from "../time";
 import { LyricsOffsetBlock } from "./LyricsOffsetBlock";
 import { OptionBlock } from "./OptionBlock";
 import { useAction } from "./useAction";
@@ -30,14 +30,18 @@ export function OptionsTab({ evening, track, onEveningChange, onLogout, loggingO
     onEveningChange();
   };
   const endTime = () => fromClockValue(draftEndTime, new Date());
+  const plannedEnd = endTime();
 
   const endTimeField = (
-    <input
-      type="time"
-      aria-label="Heure de fin de la soirée"
-      value={draftEndTime}
-      onChange={(event) => setDraftEndTime(event.target.value)}
-    />
+    <span className="option-clock">
+      <input
+        type="time"
+        aria-label="Heure de fin de la soirée"
+        value={draftEndTime}
+        onChange={(event) => setDraftEndTime(event.target.value)}
+      />
+      {plannedEnd && isTomorrow(plannedEnd, new Date()) && <span>demain</span>}
+    </span>
   );
 
   return (

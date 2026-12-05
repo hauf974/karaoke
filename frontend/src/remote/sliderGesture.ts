@@ -3,18 +3,30 @@
  * Pendant le geste, la valeur affichée est locale : la valeur partagée, qui
  * revient du serveur avec un temps de retard, ferait sauter le curseur sous
  * le doigt. Au plus une commande part toutes les `SLIDER_SEND_INTERVAL_MS`,
- * pour ne pas inonder la liaison temps réel ; la valeur finale part toujours
- * au relâchement. Hors du geste, le curseur reprend la valeur partagée.
+ * pour ne pas inonder la liaison temps réel. Au relâchement, la valeur
+ * finale part si elle diffère de la dernière envoyée, et la valeur locale
+ * reste affichée jusqu'à ce que la valeur partagée l'ait rejointe, au plus
+ * `SLIDER_SETTLE_MS` : sans cela, le curseur reviendrait un instant en
+ * arrière, le temps que l'état partagé revienne.
  */
 export const SLIDER_SEND_INTERVAL_MS = 100;
+export const SLIDER_SETTLE_MS = 500;
 
 export interface SliderGesture {
-  active: boolean;
+  phase: "idle" | "active" | "settling";
   value: number;
+  lastSent: number | null;
   lastSentAt: number | null;
+  releasedAt: number | null;
 }
 
-export const IDLE_GESTURE: SliderGesture = { active: false, value: 0, lastSentAt: null };
+export const IDLE_GESTURE: SliderGesture = {
+  phase: "idle",
+  value: 0,
+  lastSent: null,
+  lastSentAt: null,
+  releasedAt: null,
+};
 
 export interface GestureStep {
   state: SliderGesture;
@@ -23,17 +35,45 @@ export interface GestureStep {
 }
 
 export function gestureInput(state: SliderGesture, value: number, now: number): GestureStep {
-  const due = state.lastSentAt === null || now - state.lastSentAt >= SLIDER_SEND_INTERVAL_MS;
+  const fresh = state.phase === "active" ? state : IDLE_GESTURE;
+  const due = fresh.lastSentAt === null || now - fresh.lastSentAt >= SLIDER_SEND_INTERVAL_MS;
   return {
-    state: { active: true, value, lastSentAt: due ? now : state.lastSentAt },
+    state: {
+      phase: "active",
+      value,
+      lastSent: due ? value : fresh.lastSent,
+      lastSentAt: due ? now : fresh.lastSentAt,
+      releasedAt: null,
+    },
     send: due ? value : null,
   };
 }
 
-export function gestureRelease(state: SliderGesture): GestureStep {
-  return { state: IDLE_GESTURE, send: state.active ? state.value : null };
+/** Fin du geste, quel que soit l'événement qui l'annonce (`change`,
+ * `pointerup`, `pointercancel`, `blur`, `keyup`, désactivation) ; sans
+ * effet hors d'un geste, donc sans risque d'être appelée plusieurs fois. */
+export function gestureRelease(state: SliderGesture, now: number): GestureStep {
+  if (state.phase !== "active") {
+    return { state, send: null };
+  }
+  return {
+    state: { ...state, phase: "settling", releasedAt: now },
+    send: state.value !== state.lastSent ? state.value : null,
+  };
 }
 
-export function displayedValue(state: SliderGesture, shared: number): number {
-  return state.active ? state.value : shared;
+/** Après le relâchement : vrai quand la valeur partagée a rejoint la valeur
+ * locale ou que le délai est écoulé ; le curseur peut alors la reprendre. */
+export function gestureSettled(state: SliderGesture, shared: number, now: number): boolean {
+  return (
+    state.phase === "settling" &&
+    (shared === state.value || now - (state.releasedAt ?? now) >= SLIDER_SETTLE_MS)
+  );
+}
+
+export function displayedValue(state: SliderGesture, shared: number, now: number): number {
+  if (state.phase === "idle" || gestureSettled(state, shared, now)) {
+    return shared;
+  }
+  return state.value;
 }
