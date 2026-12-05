@@ -17,6 +17,9 @@ Abandonné : mesure des temps d'import par étape. L'import est fait sur le PC C
 Écran de chant (`/screen`) :
 
 - [ ] Sur l'écran réel du bar (à travers le multiplexeur HDMI), aucune ligne de paroles n'est coupée, y compris sur une chanson aux lignes longues.
+- [ ] Sur le navigateur du PC du kiosque, la taille des lignes longues est bien calibrée (seuils réglés pour une police à environ 0,62 em par caractère) et les retours à la ligne sont équilibrés (`text-wrap: balance`).
+- [ ] Une ligne en cours sur deux ou trois rangées se colore rangée par rangée, dans l'ordre de lecture, et reste lisible de loin.
+- [ ] Le message « Connexion perdue » apparaît sous le bandeau d'annonces, en haut et au centre.
 
 Télécommande (`/remote`) sur le téléphone de l'animateur :
 

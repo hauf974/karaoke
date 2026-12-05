@@ -15,7 +15,7 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 ## Sprint en cours
 
-**Sprint 1 et sprint 2**, menés en parallèle (fichiers disjoints : front de l'écran d'un côté, backend de l'autre).
+**Sprint 2** (backend de la mémoire, de la recherche et de la file).
 
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
@@ -23,7 +23,10 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 - Documents de suivi réorganisés : une source par sujet (voir le tableau de `CLAUDE.md`). `TODO.md` et le document d'instructions sur l'ergonomie fondus dans le cahier des charges et ce backlog.
 
-### Sprint 1 : recette visuelle et écran de chant
+### Sprint 1 : recette visuelle et écran de chant (terminé)
+
+Recette lancée par `./e2e/run.sh`. Cause et choix techniques : `docs/DECISIONS.md`, section « Sprint 1 ».
+
 
 - **1.1 Socle Playwright.** Étape Docker dédiée, hors build par défaut, qui démarre l'application avec une base de test et des pistes factices, et lance les scénarios Playwright. Captures enregistrées dans un dossier ignoré par git.
 - **1.2 Paroles jamais coupées.** Diagnostic de la cause, puis placement du bloc vers 40 % de la hauteur, police bornée selon la hauteur, retour à la ligne et réduction des lignes longues, aucune superposition avec le bandeau du haut ni le QR code (cahier, section 7).
