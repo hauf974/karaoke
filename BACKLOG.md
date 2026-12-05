@@ -1,0 +1,66 @@
+# Backlog produit
+
+Tenu par le product owner (Claude). Arnaud, client final, tranche les questions fonctionnelles ; les questions techniques sont tranchées ici et consignées dans `docs/DECISIONS.md`. Le besoin détaillé est dans `CAHIER_DES_CHARGES.md` : ce fichier ne le répète pas, il le découpe.
+
+## Définition de « terminé » (valable pour chaque sprint)
+
+1. Chaque fonction et chaque unité de code nouvelle ou modifiée a son test unitaire (pytest côté Python, vitest côté front).
+2. Toutes les suites sont au vert : web, worker, tools, front, et recette Playwright dès qu'elle existe (commandes dans `CLAUDE.md`).
+3. Toute interface modifiée est vérifiée par Playwright dans un conteneur (captures relues par le product owner).
+4. Revue de code par un sous-agent dédié, sans remarque bloquante restante.
+5. Code minimaliste, commenté là où le pourquoi n'est pas évident, sans duplication ni code mort.
+6. Textes visibles en français avec accents, aucun tiret semi-cadratin, aucun secret.
+7. `CHECKLIST_HUMAINE.md` complétée de ce que les tests automatiques ne peuvent pas garantir, `docs/DECISIONS.md` complété si besoin.
+8. Branche fusionnée dans `main`, `main` poussé sur `origin`.
+
+## Sprint en cours
+
+**Sprint 1 et sprint 2**, menés en parallèle (fichiers disjoints : front de l'écran d'un côté, backend de l'autre).
+
+## Sprints planifiés (jalon 7 : ergonomie et mémoire)
+
+### Sprint 0 : organisation du suivi (terminé)
+
+- Documents de suivi réorganisés : une source par sujet (voir le tableau de `CLAUDE.md`). `TODO.md` et le document d'instructions sur l'ergonomie fondus dans le cahier des charges et ce backlog.
+
+### Sprint 1 : recette visuelle et écran de chant
+
+- **1.1 Socle Playwright.** Étape Docker dédiée, hors build par défaut, qui démarre l'application avec une base de test et des pistes factices, et lance les scénarios Playwright. Captures enregistrées dans un dossier ignoré par git.
+- **1.2 Paroles jamais coupées.** Diagnostic de la cause, puis placement du bloc vers 40 % de la hauteur, police bornée selon la hauteur, retour à la ligne et réduction des lignes longues, aucune superposition avec le bandeau du haut ni le QR code (cahier, section 7).
+  - Acceptation : scénario Playwright en 1920x1080, 1366x768, 1280x720 et 1024x768, avec des lignes très longues : chaque ligne est entièrement dans la fenêtre et hors des zones du bandeau et du QR code.
+
+### Sprint 2 : backend de la mémoire, de la recherche et de la file
+
+- **2.1 Mémoire des soirées.** Historique des chansons lancées (soirée, horodatage, piste, prénom), conservé entre soirées ; une relance depuis le début ne compte pas. Compteur de passages par piste dérivé de cet historique.
+- **2.2 Tags.** Relation plusieurs à plusieurs entre pistes et tags, affectation possible par script. Pas d'interface.
+- **2.3 Recherche classée.** Plusieurs mots, insensible aux accents et à la casse, ordre de la section 5 du cahier, départage par nombre de passages. Route « les plus chantées ».
+  - Acceptation : « cabrel mourir » donne « Je l'aime à mourir » en premier ; « mourir » donne d'abord les titres puis les artistes.
+- **2.4 Recherche dans les paroles.** Route séparée, index plein texte sur les paroles sans balises de minutage ni accents, tenu à jour à l'import, au remplacement et à l'édition des paroles.
+- **2.5 File.** Action « Attendre » sur la chanson en cours ; action « Trier automatiquement » qui retire tous les épinglages, avec annulation possible ; réglage `queue_auto_sort_on_add` (activé par défaut, ajout en fin de file sinon) ; volume de la voix remis à 0 à chaque nouvelle chanson.
+
+### Sprint 3 : télécommande, coquille et onglet Recherche
+
+- **3.1 Coquille.** Page unique en `100dvh`, sans défilement de la page, barre d'onglets en bas (loupe, triangle, roue crantée), défilement interne par onglet, état conservé entre onglets, saisie à 16 px minimum.
+- **3.2 Onglet Recherche.** Les plus chantées par défaut, lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ».
+  - Acceptation : Playwright en 360x640 et 390x844, aucune barre de défilement de page, barre d'onglets toujours visible, ordre des résultats vérifié.
+
+### Sprint 4 : onglets Lecture et Options
+
+- **4.1 Carte « En cours ».** Titre, artiste, chanteur, curseur de volume de la voix large, boutons Début, Lecture/Pause, Suivant, Attendre.
+- **4.2 File.** Tuiles (titre, artiste, chanteur), glisser-déposer au doigt avec poignée, défilement automatique près des bords, feuille d'options par tuile, plus aucun bouton monter ou descendre, « Trier automatiquement » fixé en bas avec « Annuler ».
+- **4.3 Onglet Options.** Soirée, heure de fin, arrêt à la fin de la chanson, réglages d'animation, emplacement réservé aux bandeaux.
+- **4.4 Administration.** Interrupteur « Tri automatique à l'ajout » dans /admin.
+  - Acceptation : Playwright mobile, glisser-déposer au toucher émulé, « Trier automatiquement » toujours visible.
+
+### Sprint 5 : passe humaine
+
+Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvés deviennent des éléments de backlog prioritaires.
+
+## Plus tard (non planifié)
+
+- Mode autonome : vérifications de la partie C de la checklist, puis ergonomie de `/join`.
+- Refonte de la page d'administration et paramétrage des bandeaux.
+- Interface des tags et catégories (aide au choix d'une chanson), dont « Best of LTN ».
+- Bilan périodique des soirées pour les réseaux sociaux (format à définir avec Arnaud).
+- Tonalité et vitesse dans la carte « En cours » quand le réglage bêta sera jugé fiable.
+- Options de clôture de soirée (cahier, section 11), à préciser avec Arnaud.

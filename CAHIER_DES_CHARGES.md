@@ -1,6 +1,6 @@
 # Cahier des charges : application de karaoké LTN (version finale)
 
-État : cadrage terminé le 30 novembre 2026, révisé le 1er décembre 2026. Ce document est destiné à être transmis tel quel à Claude Code.
+État : cadrage terminé le 30 novembre 2026, révisé le 1er décembre 2026 puis le 5 décembre 2026 (ergonomie de l'écran et de la télécommande, mémoire des soirées). Ce document est destiné à être transmis tel quel à Claude Code.
 
 ## 1. Contexte et objectif
 
@@ -28,6 +28,9 @@ Arnaud souhaite une application web de karaoké pour son établissement (LTN). E
 - Une chanson n'entre dans la file que lorsque son traitement est terminé.
 
 * Déplacement manuel : une chanson déplacée par l'animateur reste exactement où il l'a mise. Le tri automatique ne déplace que cette chanson et ne réévalue pas le reste de la file (cas typique : faire passer plus tôt quelqu'un qui doit partir).
+* Tri automatique à l'ajout : option de l'administration, activée par défaut. Activée, chaque nouvelle chanson prend sa place selon l'algorithme de tri. Désactivée, elle s'ajoute en fin de file.
+* Bouton « Trier automatiquement » (télécommande) : annule tous les déplacements manuels et retrie toute la file selon l'algorithme. Un message discret propose « Annuler » pendant quelques secondes.
+* « Attendre » (chanson en cours) : la chanson en cours repasse juste après la suivante ; l'animateur peut ensuite la descendre plus bas.
 * Chanteur absent à son tour : deux boutons dans la télécommande, reporter (la chanson repart plus loin dans la rotation) ou supprimer.
 * Doublons : un titre déjà chanté dans la soirée, ou déjà en attente dans la file, est refusé, quel que soit le chanteur. La liste des titres passés est conservée pendant la soirée et effacée à la clôture.
 * Une chanson a un seul chanteur inscrit. Les duos et groupes s'arrangent entre eux (deux micros disponibles), sans gestion de groupe dans l'application.
@@ -47,6 +50,10 @@ Arnaud souhaite une application web de karaoké pour son établissement (LTN). E
 ## 5. Bibliothèque et recherche
 
 - Champ de recherche unique, dynamique, sur artiste et titre, comme dans Karafun. Le même composant sert dans la télécommande et dans l'interface client.
+- Recherche sur plusieurs mots, insensible à la casse et aux accents : chaque mot saisi doit être trouvé dans le titre ou l'artiste. Ordre des résultats : d'abord les chansons dont le titre et l'artiste se partagent les mots (« cabrel mourir » donne « Je l'aime à mourir » de Francis Cabrel en premier), puis celles dont le titre contient tous les mots, puis celles dont l'artiste les contient ; à égalité, les plus chantées d'abord.
+- Champ vide : le classement « Les plus chantées » (voir section 11) au lieu de toute la bibliothèque.
+- En bas des résultats, dans cet ordre : un bouton « Faire une demande d'ajout » (deux champs, Artiste et Titre, et un bouton Envoyer), puis un bouton « Élargir la recherche aux paroles », qui lance une recherche séparée dans le texte des paroles et affiche ses résultats dans une section « Dans les paroles ». Cette recherche n'est jamais lancée automatiquement.
+- Tags : chaque chanson peut porter plusieurs tags libres (français, années 80, rap, rock, « Best of LTN »…). Seul le stockage est prévu pour l'instant ; l'interface de filtrage par tag viendra plus tard.
 - Par défaut, seuls les titres de la bibliothèque locale sont affichés. En bas de liste, une proposition d'ajouter le titre s'il est absent.
 - Animateur : l'ajout crée une **demande** (voir section 6). Le titre n'apparaît dans la bibliothèque qu'une fois le traitement effectué sur un PC d'administration.
 - Client en mode autonome : saisie de l'artiste et du titre exact. Dans tous les cas, la saisie du client crée une demande en attente. Le client reçoit un message volontairement vague de type « prochainement disponible », sans délai annoncé.
@@ -99,12 +106,13 @@ La page « Demandes » fournit à l'administrateur, pour chaque demande, le stat
 - Aucune image de clip : karaoké classique, à la façon de Karafun et Caraphone, pour garder la maîtrise des images diffusées.
 - Fond animé esthétique, paroles qui se colorent au fil du chant.
 - QR code en bas à gauche, sans gêner les paroles, affiché uniquement en mode autonome.
-- Bandeau en haut, activable ou désactivable : pendant la chanson, il fait défiler une série d'annonces gérées depuis l'administration. Sur les 30 dernières secondes, il annonce systématiquement le chanteur suivant.
+- Bandeau en haut de l'écran de chant (`/screen` uniquement, aucune autre page n'a de bandeau), activable ou désactivable : pendant la chanson, il fait défiler une série d'annonces gérées depuis l'administration. Sur les 30 dernières secondes, il annonce systématiquement le chanteur suivant.
 - File vide : fond animé avec le message « Plus de chansons en attente ». Le bandeau reste indépendant.
 - Entre deux chansons : au choix dans l'administration, enchaînement quasi direct ou écran d'attente annonçant le chanteur et son titre, avec décompte réglable (5 secondes par défaut).
 
 * Style général : ni logo ni couleurs LTN. Univers coloré et festif, avec un fond en dégradé animé lent et lumineux (pas sombre), léger pour le PC du kiosque qui alimente sept ou huit écrans.
 * Paroles : trois lignes visibles (précédente, en cours, suivante), avec remplissage progressif ligne par ligne, choix retenu pour la fiabilité de la synchronisation automatique. Contour épais autour des lettres, façon sous-titres, en plus de la couleur de remplissage, pour la lisibilité à distance sur fond clair.
+* Placement des paroles : bloc centré verticalement légèrement au-dessus du centre (vers 40 % de la hauteur), taille de police proportionnelle à la hauteur de l'écran avec un minimum et un maximum, retour à la ligne propre et réduction de taille pour les lignes longues. Aucune ligne n'est jamais coupée, ni ne passe sous le bandeau du haut ou le QR code, en 1920x1080, 1366x768, 1280x720 comme en 4:3.
 * Télécommande et interface client : pensées d'abord pour le mobile, thème libre.
 
 - Annonces du bandeau : texte uniquement, dans le style des bandeaux des chaînes d'information en continu. Chaque annonce fait environ 120 caractères au maximum et peut être activée ou désactivée individuellement.
@@ -112,10 +120,18 @@ La page « Demandes » fournit à l'administrateur, pour chaque demande, le stat
 - Planification : chaque annonce peut avoir une date de début et de fin, et tourne en permanence sinon.
 - Annonce du chanteur suivant : sur les 30 dernières secondes (durée réglable), elle remplace les annonces, avec le texte « À suivre : \[prénom\] avec \[titre\] ».
 
-## 8. Contrôles pendant la chanson (télécommande)
+## 8. Télécommande (route /remote)
+
+Pensée pour le téléphone de l'animateur : une seule page, sans défilement de la page elle-même, avec une barre de trois onglets fixée en bas, à portée du pouce. Seul le contenu de l'onglet actif défile. Changer d'onglet ne perd ni la saisie ni la position de défilement. Cibles tactiles d'au moins 48 px.
+
+- **Recherche** (icône loupe) : champ de recherche et résultats décrits en section 5. Une chanson tient sur deux lignes (titre, puis artiste). Un appui ouvre une petite feuille en bas d'écran : nom du chanteur (choisi parmi ceux de la soirée ou nouveau) et bouton « Ajouter », avec les règles de la section 3.
+- **Lecture** (icône triangle de lecture) : en haut, une carte « En cours » (titre, artiste, chanteur), un curseur de volume de la voix occupant une bonne partie de la largeur de la carte, et quatre boutons : Début (relance la chanson), Lecture/Pause, Suivant (passe à la chanson suivante et retire celle en cours de la file), Attendre (section 3). Dessous, la file : une tuile par chanson (titre, artiste, chanteur), réorganisée par glisser-déposer au doigt avec une poignée visible ; un appui sur une tuile ouvre ses options (modifier le chanteur, retirer, mettre en attente, reporter, signaler). Le bouton « Trier automatiquement » reste fixé juste au-dessus de la barre d'onglets.
+- **Options** (icône roue crantée) : ouverture et clôture de la soirée, heure de fin, arrêt à la fin de la chanson en cours, et les autres réglages utiles pendant une soirée. Emplacement prévu pour les bandeaux (contenu plus tard). Les demandes d'ajout ne s'y traitent jamais : c'est le rôle de /admin sur PC.
+
+Contrôles pendant la chanson :
 
 - Pause, mise en attente, arrêt à la fin de la chanson en cours, passage à la suivante.
-- Volume de la voix originale réglable de 0 à 100 % (de l'instrumental pur au guide vocal).
+- Volume de la voix originale réglable de 0 à 100 % (de l'instrumental pur au guide vocal), remis à 0 à chaque nouvelle chanson.
 - Tonalité par demi-ton sur plus ou moins 10 demi-tons.
 - Vitesse par pas de 5 %.
 
@@ -125,7 +141,7 @@ La page « Demandes » fournit à l'administrateur, pour chaque demande, le stat
 
 Sections distinctes, jamais tout sur une seule page (organisation proposée à affiner : soirée en cours, bibliothèque, demandes, agents de traitement local, demandes en vérification, annonces et bandeau, réglages généraux). Contenu validé :
 
-- Réglage de l'algorithme de file, de la limite par chanteur, du mode (animateur ou autonome), du temps d'attente entre chansons.
+- Réglage de l'algorithme de file, du tri automatique à l'ajout, de la limite par chanteur, du mode (animateur ou autonome), du temps d'attente entre chansons.
 - Gestion de la bibliothèque : suppression, correction des métadonnées, remplacement d'une version ratée.
 - Édition manuelle des paroles et de leur synchronisation.
 - File des demandes : liste globale avec statut (en attente, en cours, à vérifier, erreur, traitée), filtrage par canal (animateur, client, test), actions (relancer, retirer, bloquer).
@@ -145,8 +161,9 @@ Sections distinctes, jamais tout sur une seule page (organisation proposée à a
 
 ## 11. Données et persistance
 
-- Aucune conservation entre soirées : chanteurs, compteurs et file repartent de zéro à chaque nouvelle soirée.
-- Persistent : la bibliothèque, les réglages, les annonces, la file de demandes et leurs statuts (y compris les demandes à vérifier).
+- Chaque nouvelle soirée repart de zéro pour son fonctionnement : chanteurs, compteurs d'équité, file et liste des titres déjà chantés.
+- **Mémoire des soirées** (décision du 5 décembre 2026) : chaque chanson lancée à l'écran est consignée dans un historique conservé d'une soirée à l'autre (soirée, date et heure, chanson, prénom du chanteur). Une chanson relancée depuis le début n'est pas comptée deux fois. Cet historique alimente « Les plus chantées », le départage des résultats de recherche, et servira plus tard à un bilan périodique (pour les réseaux sociaux) et à une catégorie « Best of LTN ».
+- Persistent : la bibliothèque, ses tags, la mémoire des soirées, les réglages, les annonces, la file de demandes et leurs statuts (y compris les demandes à vérifier).
 
 * Cycle de vie d'une soirée : l'animateur ouvre la soirée depuis la télécommande, ce qui génère le code de session et, en mode autonome, le QR code. Clôture manuelle par bouton, ou clôture automatique au bout de 12 heures maximum (le karaoké ne démarre jamais après 20 h et l'établissement ferme à 2 h). Des options de clôture sont réglables dans l'administration, à préciser.
 
@@ -173,7 +190,6 @@ Sections distinctes, jamais tout sur une seule page (organisation proposée à a
 - Droits d'auteur : rien n'est intégré dans l'application. La conformité (SACEM) est gérée par Arnaud.
 - Gestion des chœurs.
 - Prise en compte de la durée des chansons dans l'équité.
-- Statistiques et historique entre soirées.
 - Modération des noms.
 - Alignement automatique de paroles brutes (ajouté plus tard si LRCLIB ne couvre pas assez).
 
@@ -188,6 +204,9 @@ Le développement se fait en jalons ordonnés, un par session de Claude Code. Ch
 5. Jalon 4, soirée, file et télécommande : ouverture et clôture, chanteurs, algorithme de file, mode animateur, boutons de la télécommande, signalement, écran d'attente, bandeau d'annonces, heure de fin.
 6. Jalon 5, mode autonome : QR code avec code de session, cookie d'appareil, limite par chanteur, refus des doublons, lien direct avec la file de demandes du jalon 2, message « prochainement disponible ».
 7. Jalon 6, administration et finitions : sections de l'administration, demandes à vérifier, édition des paroles, gestion des annonces, alertes par mail ou Telegram, lots de demandes, options de clôture, sauvegarde et restauration testées, soirée test à blanc. Décision du 2 décembre 2026 : la partie strictement fonctionnelle de ce jalon est développée normalement ; la mise en forme soignée (esthétique, ergonomie) est reportée après la validation complète de `CHECKLIST_HUMAINE.md`, au même titre que la passe de finition déjà prévue pour la télécommande.
+
+8. Jalon 7, ergonomie et mémoire (décision du 5 décembre 2026, prioritaire sur la checklist humaine) : placement des paroles à l'écran, refonte de la télécommande en trois onglets, recherche classée et recherche dans les paroles, mémoire des soirées, tags, tri automatique à l'ajout en option. Découpé en sprints dans `BACKLOG.md`.
+9. Plus tard : refonte de l'administration, paramétrage des bandeaux, interface des tags et catégories, bilan périodique des soirées.
 
 ## 15. Recommandations pour le développement avec Claude Code
 
