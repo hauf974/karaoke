@@ -680,8 +680,11 @@ html.remote-locked body {
   overscroll-behavior: none;
 }
 
+/* `place-items` aussi : les navigateurs récents l'appliquent aux blocs, et
+   le centrage hérité de `body` réduirait la télécommande à sa largeur utile. */
 html.remote-locked body {
   display: block;
+  place-items: normal;
   min-height: 0;
 }
 
