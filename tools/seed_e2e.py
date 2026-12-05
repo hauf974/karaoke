@@ -8,7 +8,8 @@ réservée aux tests dans l'application.
 
 Lancé par le service `seed` de compose.e2e.yml, dans l'image web (ffmpeg et
 httpx y sont déjà). Le mot de passe d'administration, fictif et propre à la
-recette, est lu dans ADMIN_PASSWORD.
+recette, est lu dans E2E_ADMIN_PASSWORD (déclaré une seule fois dans
+compose.e2e.yml, partagé avec le serveur et le scénario).
 """
 
 import os
@@ -66,9 +67,9 @@ def seed(client, server: str, password: str, scratch: Path) -> dict | None:
 
 def main() -> int:
     server = os.environ.get("SERVER_URL", "http://web:8000").rstrip("/")
-    password = os.environ.get("ADMIN_PASSWORD")
+    password = os.environ.get("E2E_ADMIN_PASSWORD")
     if not password:
-        print("La variable d'environnement ADMIN_PASSWORD est requise.", file=sys.stderr)
+        print("La variable d'environnement E2E_ADMIN_PASSWORD est requise.", file=sys.stderr)
         return 2
     # httpx.Client a l'interface de requests.Session dont se servent
     # `login` et `upload_bundle` : l'image web n'embarque que httpx (import

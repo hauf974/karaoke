@@ -38,7 +38,7 @@ services:
     pull_policy: never
     command: ["python", "/repo/tools/seed_e2e.py"]
     environment:
-      ADMIN_PASSWORD: recette-admin
+      <<: *e2e-passwords
       SERVER_URL: http://web:8000
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:

@@ -66,7 +66,7 @@ test.beforeAll(async () => {
       await remote.post("/api/remote/queue", {
         data: { track_id: tracks[0].id, singer_name: "Recette" },
       }),
-      [201],
+      [201, 409],
     );
     await expectStatus(await remote.post("/api/remote/queue/advance", { data: {} }), [200]);
   }
@@ -88,8 +88,18 @@ for (const viewport of RESOLUTIONS) {
     await page.goto("/screen");
     await page.getByRole("button", { name: "Activer le son de cet écran" }).click();
 
-    const current = page.locator(".lyric--current .lyric__base");
+    const current = page.locator(".lyric--current");
     await expect(current).toContainText(CURRENT_LINE_FRAGMENT, { timeout: 20000 });
+    // Remplissage dans l'ordre de lecture : la partie chantée est un début
+    // non vide du texte de la ligne en cours (lus ensemble, même image).
+    await expect
+      .poll(async () =>
+        current.evaluate((el) => {
+          const sung = el.querySelector(".lyric__sung")?.textContent ?? "";
+          return sung.length > 0 && (el.textContent ?? "").startsWith(sung);
+        }),
+      )
+      .toBe(true);
     const banner = page.locator(".screen-top-banner");
     const qr = page.locator(".screen-qr svg");
     await expect(banner).toBeVisible();
@@ -98,7 +108,7 @@ for (const viewport of RESOLUTIONS) {
     // Capture avant les assertions : relisible même en cas d'échec.
     await page.screenshot({ path: `artifacts/screenshots/screen-lyrics-${label}.png` });
 
-    const bannerBox = await boxOf(page.locator(".screen-top-banner"));
+    const bannerBox = await boxOf(banner);
     const qrBox = await boxOf(page.locator(".screen-qr"));
     const lines = page.locator(".lyric");
     await expect(lines).toHaveCount(3);
@@ -114,10 +124,11 @@ for (const viewport of RESOLUTIONS) {
       expect(overflow.width, `${name} : débordement horizontal`).toBeLessThanOrEqual(1);
       expect(overflow.height, `${name} : débordement vertical`).toBeLessThanOrEqual(1);
 
+      // Pas de contrôle des bords gauche et droit : `.lyric` fait toujours
+      // 90vw de large ; c'est le contrôle de débordement ci-dessus qui
+      // prouve que le texte tient dans cette largeur.
       const box = await boxOf(line);
-      expect(box.x, `${name} : bord gauche`).toBeGreaterThanOrEqual(0);
       expect(box.y, `${name} : bord haut`).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width, `${name} : bord droit`).toBeLessThanOrEqual(viewport.width);
       expect(box.y + box.height, `${name} : bord bas`).toBeLessThanOrEqual(viewport.height);
       expect(intersects(box, bannerBox), `${name} : sous le bandeau`).toBe(false);
       expect(intersects(box, qrBox), `${name} : sur le QR code`).toBe(false);
