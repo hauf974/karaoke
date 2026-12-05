@@ -8,6 +8,7 @@ import {
   lyricScale,
 } from "../lyrics/scale";
 import { LrcLine, LyricsView, selectLyrics } from "../lyrics/select";
+import { splitSung } from "../lyrics/sung";
 import { isTrackFinished, shouldRequestAdvance } from "../player/endOfTrack";
 import { PlayerEngine } from "../player/engine";
 import { TrackBytesCache } from "../player/preload";
@@ -410,6 +411,7 @@ function Screen() {
     return () => cancelAnimationFrame(frame);
   }, [started, trackMeta, lyricsLines, lyricsOffsetMs, announcements, displaySettings]);
 
+  const [sung, rest] = splitSung(view.current, view.fill);
   const showQrCode = displaySettings.autonomous_mode && displaySettings.session_code !== null;
 
   if (!started) {
@@ -445,15 +447,12 @@ function Screen() {
                 className="lyric lyric--current"
                 style={
                   {
-                    "--fill": view.fill,
                     "--scale": lyricScale(view.current, CURRENT_LINE_COMFORTABLE_CHARS),
                   } as CSSProperties
                 }
               >
-                <span className="lyric__base">{view.current}</span>
-                <span className="lyric__fill" aria-hidden="true">
-                  {view.current}
-                </span>
+                <span className="lyric__sung">{sung}</span>
+                {rest}
               </p>
               <p className="lyric lyric--next" style={sideLineStyle(view.next)}>
                 {view.next}

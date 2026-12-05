@@ -594,28 +594,20 @@ body.screen-mode {
 
 .lyric--current {
   --lyric-size: clamp(1.75rem, 7vh, 5.5rem);
-  display: grid;
-  justify-items: center;
-}
-
-/* Contour épais façon sous-titres : `paint-order` est indispensable, sinon le
-   contour est peint par-dessus le remplissage et mange l'intérieur des lettres. */
-.lyric--current span {
-  grid-area: 1 / 1;
+  color: #ffffff;
+  /* Contour épais façon sous-titres : `paint-order` est indispensable, sinon
+     le contour est peint par-dessus le remplissage et mange l'intérieur des
+     lettres. */
   -webkit-text-stroke: 0.13em #241b3a;
   paint-order: stroke fill;
 }
 
-.lyric__base {
-  color: #ffffff;
-}
-
-/* Remplissage progressif : deux copies superposées, découpées par clip-path,
-   sans aucune transition ni animation CSS (la position peut sauter : pause,
-   changement de vitesse, déplacement, correction de décalage). */
-.lyric__fill {
+/* Remplissage progressif : partie déjà chantée dans le même flux de texte que
+   le reste (frontend/src/lyrics/sung.ts), donc dans l'ordre de lecture même
+   sur plusieurs rangées. Aucune transition CSS : la position peut sauter
+   (pause, changement de vitesse, déplacement, correction de décalage). */
+.lyric__sung {
   color: #ff7e5f;
-  clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0);
 }
 
 /* Interface client (jalon 5) : pensée d'abord pour le mobile (section 7), une
