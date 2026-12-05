@@ -12,6 +12,7 @@ from ..config import Settings, get_settings
 from ..db import get_session
 from ..history import most_played, play_counts
 from ..lyrics import parse_lrc
+from ..lyrics_index import search_lyrics
 from ..models import Track, TrackStatus
 from ..models.tracks import fold
 from ..search import rank_tracks
@@ -80,6 +81,17 @@ def search_tracks(
     session: Session = Depends(get_session),
 ) -> list[TrackSummary]:
     tracks = search_library(session, q=q, limit=limit)
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/lyrics-search", response_model=list[TrackSummary])
+def get_lyrics_search(
+    q: str = Query(""),
+    limit: int = Query(20, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """« Élargir la recherche aux paroles » (section 5), jamais lancée automatiquement."""
+    tracks = search_lyrics(session, q=q, limit=limit)
     return [TrackSummary.from_track(track) for track in tracks]
 
 

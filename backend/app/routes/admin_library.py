@@ -16,6 +16,7 @@ from ..bundle import BundleError, BundleMetadata, check_audio, extract_bundle
 from ..config import Settings, get_settings
 from ..db import get_session
 from ..lyrics import parse_lrc
+from ..lyrics_index import index_lyrics, unindex_lyrics
 from ..models import (
     ImportJob,
     ImportStatus,
@@ -116,8 +117,12 @@ def upload_bundle(
         )
         session.add(track)
         try:
+            session.flush()
+            if has_lyrics:
+                index_lyrics(
+                    session, track.id, (final_directory / "lyrics.lrc").read_text(encoding="utf-8")
+                )
             if job_id is not None:
-                session.flush()
                 job = session.get(ImportJob, job_id)
                 job.track_id = track.id
                 job.status = ImportStatus.DONE if has_lyrics else ImportStatus.LYRICS_MISSING
@@ -197,6 +202,7 @@ def delete_track(
     # pas de conservation entre soirées (section 11), elles disparaissent avec
     # la piste plutôt que de bloquer la suppression.
     session.execute(delete(QueueEntry).where(QueueEntry.track_id == track.id))
+    unindex_lyrics(session, track.id)
     session.delete(track)
     session.commit()
     shutil.rmtree(directory, ignore_errors=True)
@@ -239,6 +245,7 @@ def replace_track(
             lyrics_destination.unlink(missing_ok=True)
             shutil.move(str(content / "lyrics.lrc"), str(lyrics_destination))
             track.lyrics_path = str(relative_dir / "lyrics.lrc")
+            index_lyrics(session, track.id, lyrics_destination.read_text(encoding="utf-8"))
         track.duration_seconds = duration
         track.source = TrackSource.LOCAL_BUNDLE
         track.status = (
@@ -304,6 +311,7 @@ def update_lyrics_content(
     path = _resolve_library_file(settings, relative)
     path.write_text(payload.content, encoding="utf-8")
     track.lyrics_path = relative
+    index_lyrics(session, track.id, payload.content)
     if track.status == TrackStatus.LYRICS_MISSING:
         track.status = TrackStatus.READY
     session.commit()

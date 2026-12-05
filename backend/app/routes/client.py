@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..evening_service import can_still_accept, estimate_queue_end
 from ..history import most_played
+from ..lyrics_index import search_lyrics
 from ..models import (
     Evening,
     ImportChannel,
@@ -161,6 +162,18 @@ def search_tracks(
     tracks = search_library(
         session, q=q, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,)
     )
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/lyrics-search", response_model=list[TrackSummary])
+def get_lyrics_search(
+    q: str = Query(""),
+    limit: int = Query(20, ge=1, le=50),
+    ctx: ClientContext = Depends(require_client),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """Même recherche dans les paroles que la télécommande, sans les pistes « à vérifier »."""
+    tracks = search_lyrics(session, q=q, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,))
     return [TrackSummary.from_track(track) for track in tracks]
 
 

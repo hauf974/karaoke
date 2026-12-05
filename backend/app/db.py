@@ -6,6 +6,7 @@ from sqlalchemy import Engine, create_engine, event, inspect, or_, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from .lyrics_index import create_lyrics_index
 from .models import Base, Track
 from .models.tracks import fold
 
@@ -40,6 +41,9 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 def initialise_schema(engine: Engine) -> None:
     Base.metadata.create_all(engine)
+    # Table virtuelle FTS5 : hors de portée de `create_all`.
+    with engine.begin() as connection:
+        create_lyrics_index(connection)
 
 
 # Colonnes ajoutées après le jalon 1, par table, avec l'index éventuel.

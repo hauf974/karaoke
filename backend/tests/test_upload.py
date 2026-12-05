@@ -358,3 +358,28 @@ def test_replace_track_rejects_corrupted_zip(admin, opus_bytes):
 
     assert response.status_code == 422
     assert stored_tracks(admin)[0].id == created["id"]
+
+
+def lyrics_search(client, q: str) -> list[int]:
+    response = client.get("/api/library/lyrics-search", params={"q": q})
+    return [track["id"] for track in response.json()]
+
+
+def bundle_with_lyrics(opus_bytes, lyrics: str) -> bytes:
+    return make_bundle(opus_bytes, extra={"lyrics.lrc": f"[00:01.00] {lyrics}".encode()})
+
+
+def test_upload_indexes_the_lyrics(admin, opus_bytes):
+    created = upload(admin, bundle_with_lyrics(opus_bytes, "Quand il me prend dans ses bras")).json()
+    assert lyrics_search(admin, "prend bras") == [created["id"]]
+
+
+def test_replace_reindexes_lyrics_only_when_the_bundle_has_some(admin, opus_bytes):
+    created = upload(admin, bundle_with_lyrics(opus_bytes, "Ancien texte")).json()
+
+    replace(admin, created["id"], make_bundle(opus_bytes, lyrics=False))
+    assert lyrics_search(admin, "ancien") == [created["id"]]
+
+    replace(admin, created["id"], bundle_with_lyrics(opus_bytes, "Nouveau texte"))
+    assert lyrics_search(admin, "ancien") == []
+    assert lyrics_search(admin, "nouveau") == [created["id"]]
