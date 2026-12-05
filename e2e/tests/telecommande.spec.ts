@@ -27,6 +27,7 @@ async function openRemote(browser: Browser, viewport: { width: number; height: n
     viewport,
     hasTouch: true,
     isMobile: true,
+    locale: "fr-FR",
     storageState: await remote.storageState(),
   });
   const page = await context.newPage();
@@ -249,10 +250,16 @@ test("/join : plus chantées puis recherche", async ({ browser }) => {
   // Champ vide : les plus chantées (section 5), par la route du client.
   await mostPlayed;
   await expect(page.getByText("Les plus chantées")).toBeVisible();
-  // La piste de l'écran d'abord (même nombre de passages, artiste « Recette
-  // écran » avant « Recette liste »), puis celles chantées par la recette de
-  // l'onglet Lecture.
-  await expect(page.locator(".library-search__results button").first()).toHaveText(/Lignes très longues/);
+  // La liste complète, dans l'ordre du classement du serveur : elle ne
+  // dépend pas des chansons que les autres recettes ont fait chanter avant.
+  const ranking = (await (await page.request.get("/api/client/most-played?limit=20")).json()) as {
+    artist: string;
+    title: string;
+  }[];
+  expect(ranking.length).toBeGreaterThan(0);
+  await expect(page.locator(".library-search__results button")).toHaveText(
+    ranking.map((track) => `${track.artist} — ${track.title}`),
+  );
   await page.getByLabel("Chercher un titre").fill("chanson cachee");
   await expect(page.locator(".library-search__results button")).toHaveText([/Chanson cachée/]);
   await context.close();

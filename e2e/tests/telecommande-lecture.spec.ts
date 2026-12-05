@@ -35,7 +35,22 @@ test.beforeAll(async () => {
   }
 });
 
+// Remet à zéro ce que cette recette a pu laisser, même après un échec :
+// file vide, aucune chanson en cours, pas d'arrêt différé, réglages par défaut.
 test.afterAll(async () => {
+  await expectStatus(await remote.post("/api/remote/evening/open", { data: {} }), [201, 409]);
+  await fillQueue([], "");
+  await expectStatus(await remote.post("/api/remote/queue/advance", { data: {} }), [200]);
+  await expectStatus(
+    await remote.post("/api/remote/evening/stop-after-current", { data: { enabled: false } }),
+    [200],
+  );
+  await expectStatus(
+    await admin.put("/api/admin/settings", {
+      data: { audio_effects_enabled: false, queue_auto_sort_on_add: true },
+    }),
+    [200],
+  );
   await remote.dispose();
   await admin.dispose();
 });
@@ -72,6 +87,9 @@ async function openPlayback(browser: Browser, viewport: { width: number; height:
     viewport,
     hasTouch: true,
     isMobile: true,
+    // Téléphone réglé en français (les champs natifs suivent LANG, voir
+    // compose.e2e.yml).
+    locale: "fr-FR",
     storageState: await remote.storageState(),
   });
   const page = await context.newPage();
@@ -161,10 +179,13 @@ for (const viewport of PROFILES) {
       await page.getByRole("tab", { name: "Lecture" }).click();
       await expect(tileTitles(page)).toHaveText([first, second, third]);
 
-      // Suivant : le premier titre démarre et sort de la file.
+      // Suivant sans chanson en cours (expect_idle) : le premier titre démarre
+      // et sort de la file.
       await card(page).getByRole("button", { name: "Suivant" }).click();
       await expect(card(page).locator(".now-playing__title")).toHaveText(first);
       await expect(card(page).getByText(entries[0].singer_name)).toBeVisible();
+      // Piste du catalogue : 30 secondes, la position n'avance pas sans écran.
+      await expect(card(page).locator(".now-playing__remaining")).toHaveText("reste 0:30");
       await expect(tileTitles(page)).toHaveText([second, third]);
       expect((await playback()).playing).toBe(true);
 
@@ -193,6 +214,7 @@ for (const viewport of PROFILES) {
           }),
       );
       await expect.poll(async () => (await playback()).position_seconds).toBe(12);
+      await expect(card(page).locator(".now-playing__remaining")).toHaveText("reste 0:18");
       await card(page).getByRole("button", { name: "Début" }).click();
       await expect.poll(async () => (await playback()).position_seconds).toBe(0);
       await expectNoPageScroll(page);
@@ -308,6 +330,13 @@ for (const viewport of PROFILES) {
       await sortButton.click();
       await expect(notice).toBeVisible();
       await expect(notice).toHaveCount(0, { timeout: 9000 });
+
+      // Toute autre action sur la file retire aussitôt l'offre d'annulation.
+      await sortButton.click();
+      await expect(notice).toBeVisible();
+      await page.locator(".queue-tile__body", { hasText: titles[0] }).click();
+      await page.getByRole("dialog", { name: "Options de la chanson" }).getByRole("button", { name: "Reporter" }).click();
+      await expect(notice).toHaveCount(0);
 
       await context.close();
     });
@@ -427,22 +456,33 @@ for (const viewport of PROFILES) {
       await stop.click();
       await expect(stop).toBeChecked();
       await expect.poll(async () => (await (await remote.get("/api/remote/evening")).json()).stop_after_current).toBe(true);
-      await expectNoPageScroll(page);
-      await expectTabBarInView(page, viewport);
-      await shot(page, "options");
-      await stop.click();
-      await expect(stop).not.toBeChecked();
-      await expect.poll(async () => (await (await remote.get("/api/remote/evening")).json()).stop_after_current).toBe(false);
 
-      // Heure de fin.
-      await options.getByLabel("Heure de fin de la soirée").fill("2030-01-01T23:30");
+      // Heure de fin : une heure seule, la date est déduite (aujourd'hui ou
+      // demain), tout s'affiche sur 24 heures.
+      const endField = options.getByLabel("Heure de fin de la soirée");
+      await endField.fill("23:30");
       // La page relit la soirée après l'action : attendre cette relecture
       // avant de vider le champ, qu'elle remplirait de nouveau.
       const reread = page.waitForResponse((response) => response.url().endsWith("/api/remote/evening"));
       await options.getByRole("button", { name: "Régler" }).click();
       await reread;
-      await expect.poll(async () => (await (await remote.get("/api/remote/evening")).json()).end_time).not.toBeNull();
-      await options.getByLabel("Heure de fin de la soirée").fill("");
+      const endTime = await (await remote.get("/api/remote/evening")).json();
+      const end = new Date(endTime.end_time);
+      expect([end.getHours(), end.getMinutes()]).toEqual([23, 30]);
+      expect(end.getTime()).toBeGreaterThan(Date.now());
+      expect(end.getTime() - Date.now()).toBeLessThanOrEqual(24 * 3600 * 1000);
+      await expect(endField).toHaveValue("23:30");
+      await expect(options.getByText(/fin estimée vers \d{2}:\d{2}$/)).toBeVisible();
+      await expect(options.getByText(/AM|PM/)).toHaveCount(0);
+      await expect(stop).toBeChecked();
+      await expectNoPageScroll(page);
+      await expectTabBarInView(page, viewport);
+      await shot(page, "options-soiree");
+
+      await stop.click();
+      await expect(stop).not.toBeChecked();
+      await expect.poll(async () => (await (await remote.get("/api/remote/evening")).json()).stop_after_current).toBe(false);
+      await endField.fill("");
       await options.getByRole("button", { name: "Régler" }).click();
       await expect.poll(async () => (await (await remote.get("/api/remote/evening")).json()).end_time).toBeNull();
 
@@ -458,6 +498,37 @@ for (const viewport of PROFILES) {
     });
   });
 }
+
+test("glisser parmi des tuiles épinglées aux rangs périmés", async ({ browser }) => {
+  // Tri à l'ajout désactivé : A à E épinglées de 0 à 4. Deux chansons
+  // passées : C, D et E gardent les rangs 2, 3 et 4, affichées en 0, 1 et 2.
+  await expectStatus(await admin.put("/api/admin/settings", { data: { queue_auto_sort_on_add: false } }), [200]);
+  const [, , c, d, e] = [17, 20, 3, 4, 5].map(refrain);
+  await fillQueue([17, 20, 3, 4, 5].map(refrain), "périmés");
+  await expectStatus(await admin.put("/api/admin/settings", { data: { queue_auto_sort_on_add: true } }), [200]);
+  for (let step = 0; step < 2; step += 1) {
+    await expectStatus(await remote.post("/api/remote/queue/advance", { data: {} }), [200]);
+  }
+  const queue = await serverQueue();
+  expect(queue.map((entry) => [entry.title, entry.pinned])).toEqual([
+    [c, true],
+    [d, true],
+    [e, true],
+  ]);
+
+  const { context, page } = await openPlayback(browser, PROFILES[0]);
+  await expect(tileTitles(page)).toHaveText([c, d, e]);
+  await touchDrag(page, handleOf(page, e), await centerY(handleOf(page, d)));
+  await expect.poll(async () => (await serverQueue()).map((entry) => entry.title)).toEqual([c, e, d]);
+  await expect(tileTitles(page)).toHaveText([c, e, d]);
+
+  // Un second dépôt part des rangs affichés, renormalisés par le serveur.
+  await touchDrag(page, handleOf(page, d), await centerY(handleOf(page, c)));
+  await expect.poll(async () => (await serverQueue()).map((entry) => entry.title)).toEqual([d, c, e]);
+  await expect(tileTitles(page)).toHaveText([d, c, e]);
+  await page.screenshot({ path: "artifacts/screenshots/remote-file-epinglages-360x640.png" });
+  await context.close();
+});
 
 test("clôture et réouverture de la soirée depuis Options", async ({ browser }) => {
   const { context, page } = await openPlayback(browser, PROFILES[0]);
