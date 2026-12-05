@@ -18,6 +18,14 @@ export function nowPlaying(track: TrackSummary | null, current: QueueEntry | nul
   return { title: track.title, artist: track.artist, singer };
 }
 
+/** « reste 3:05 » : temps restant de la chanson en cours (jalon 3), d'après
+ * la position que l'écran signale chaque seconde. Jamais négatif. */
+export function formatRemaining(durationSeconds: number, positionSeconds: number): string {
+  const total = Math.max(0, Math.round(durationSeconds - positionSeconds));
+  const seconds = (total % 60).toString().padStart(2, "0");
+  return `reste ${Math.floor(total / 60)}:${seconds}`;
+}
+
 /** Emplacements de tonalité et de vitesse : affichés seulement quand le
  * réglage bêta `audio_effects_enabled` est actif (section 8, bloc H). */
 export function effectsVisible(state: PlaybackState | null): boolean {

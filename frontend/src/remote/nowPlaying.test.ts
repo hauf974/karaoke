@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QueueEntry, TrackSummary } from "../api";
 import { PlaybackState } from "../player/usePlayback";
-import { canAdvance, canWait, effectsVisible, nowPlaying } from "./nowPlaying";
+import { canAdvance, canWait, effectsVisible, formatRemaining, nowPlaying } from "./nowPlaying";
 
 const track: TrackSummary = {
   id: 7,
@@ -55,6 +55,15 @@ describe("nowPlaying", () => {
   it("pas de chanteur si l'entrée en cours porte une autre piste ou s'il n'y en a pas", () => {
     expect(nowPlaying(track, entry({ track_id: 8 }))?.singer).toBeNull();
     expect(nowPlaying(track, null)?.singer).toBeNull();
+  });
+});
+
+describe("formatRemaining", () => {
+  it("minutes et secondes restantes, arrondies, jamais négatives", () => {
+    expect(formatRemaining(200, 15.2)).toBe("reste 3:05");
+    expect(formatRemaining(200, 0)).toBe("reste 3:20");
+    expect(formatRemaining(30, 29.6)).toBe("reste 0:00");
+    expect(formatRemaining(30, 45)).toBe("reste 0:00");
   });
 });
 

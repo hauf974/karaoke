@@ -1,20 +1,34 @@
-/** Conversion entre l'ISO UTC renvoyé par l'API et la valeur locale attendue
+// Heure de fin de soirée : l'animateur règle une heure (`<input type="time">`),
+// la date est déduite ici.
 
- * par un `<input type="datetime-local">` (sans fuseau, à la minute près). */
-export function toDatetimeLocalValue(iso: string | null): string {
+const pad = (value: number) => value.toString().padStart(2, "0");
+
+/** ISO UTC de l'API vers la valeur « HH:MM » locale d'un champ d'heure. */
+export function toClockValue(iso: string | null): string {
   if (!iso) {
     return "";
   }
   const date = new Date(iso);
-  const pad = (value: number) => value.toString().padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function fromDatetimeLocalValue(value: string): string | null {
-  if (!value) {
+/** Valeur « HH:MM » vers l'ISO UTC de la prochaine occurrence de cette heure :
+ * aujourd'hui, ou demain si elle est déjà passée (la soirée finit souvent
+ * après minuit). Champ vide : pas d'heure de fin. */
+export function fromClockValue(value: string, now: Date): string | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) {
     return null;
   }
-  return new Date(value).toISOString();
+  const end = new Date(now);
+  end.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (end <= now) {
+    end.setDate(end.getDate() + 1);
+  }
+  return end.toISOString();
+}
+
+/** Heure affichée en français, sur 24 heures : « 23:30 ». */
+export function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }

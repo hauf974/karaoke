@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EveningState, TrackSummary, api } from "../api";
-import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../time";
+import { formatClock, fromClockValue, toClockValue } from "../time";
 import { LyricsOffsetBlock } from "./LyricsOffsetBlock";
 import { OptionBlock } from "./OptionBlock";
 import { useAction } from "./useAction";
@@ -13,10 +13,6 @@ interface Props {
   loggingOut: boolean;
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 /** Onglet Options (section 8) : soirée, heure de fin, arrêt à la fin de la
  * chanson en cours, décalage des paroles. Seulement ce que le rôle
  * télécommande peut régler : les réglages d'administration restent sur
@@ -26,18 +22,18 @@ export function OptionsTab({ evening, track, onEveningChange, onLogout, loggingO
   const [draftEndTime, setDraftEndTime] = useState("");
 
   useEffect(() => {
-    setDraftEndTime(toDatetimeLocalValue(evening?.end_time ?? null));
+    setDraftEndTime(toClockValue(evening?.end_time ?? null));
   }, [evening?.end_time]);
 
   const act = async (action: () => Promise<unknown>) => {
     await run(action);
     onEveningChange();
   };
-  const endTime = () => fromDatetimeLocalValue(draftEndTime);
+  const endTime = () => fromClockValue(draftEndTime, new Date());
 
   const endTimeField = (
     <input
-      type="datetime-local"
+      type="time"
       aria-label="Heure de fin de la soirée"
       value={draftEndTime}
       onChange={(event) => setDraftEndTime(event.target.value)}
@@ -53,7 +49,7 @@ export function OptionsTab({ evening, track, onEveningChange, onLogout, loggingO
             <p className="hint">Code de session : {evening.session_code}</p>
             <p className="hint">
               {evening.queue_length} chanson{evening.queue_length === 1 ? "" : "s"} en attente, fin
-              estimée vers {formatTime(evening.estimated_queue_end)}
+              estimée vers {formatClock(evening.estimated_queue_end)}
             </p>
             {!evening.accepting && (
               <p className="warning">Attention, la file d'attente dépasse l'heure de fin prévue</p>
