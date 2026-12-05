@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useState } from "react";
-import { SingerSummary, TrackSummary, api } from "../api";
+import { FormEvent, useState } from "react";
+import { TrackSummary, api } from "../api";
+import { SingerPicker } from "./SingerPicker";
 
 interface Props {
   track: TrackSummary;
@@ -9,23 +10,13 @@ interface Props {
   onAdded: (singerName: string) => void;
 }
 
-/** Choix du chanteur après sélection d'un titre : un des prénoms déjà utilisés
-
- * dans la soirée, ou un nouveau nom (section 2, mode animateur). Les règles
- * (doublon, limite par chanteur) sont appliquées par le serveur, dont le
- * message est affiché tel quel. */
+/** Choix du chanteur après sélection d'un titre. Les règles (doublon,
+ * limite par chanteur) sont appliquées par le serveur, dont le message est
+ * affiché tel quel. */
 export function AddToQueueForm({ track, accepting, onAdded }: Props) {
-  const [singers, setSingers] = useState<SingerSummary[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .getSingers()
-      .then(setSingers)
-      .catch(() => setSingers([]));
-  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -51,31 +42,7 @@ export function AddToQueueForm({ track, accepting, onAdded }: Props) {
         <strong>{track.title}</strong>
         <span>{track.artist}</span>
       </p>
-      {singers.length > 0 && (
-        <div className="singer-choices" role="group" aria-label="Chanteurs de la soirée">
-          {singers.map((singer) => (
-            <button
-              key={singer.id}
-              type="button"
-              className="singer-choice"
-              aria-pressed={singer.name === name.trim()}
-              onClick={() => setName(singer.name)}
-            >
-              {singer.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <label>
-        {singers.length > 0 ? "Ou un nouveau chanteur" : "Chanteur"}
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Prénom…"
-          autoComplete="off"
-          enterKeyHint="done"
-        />
-      </label>
+      <SingerPicker value={name} onChange={setName} />
       {!accepting && (
         <p className="warning">Attention, la file d'attente dépasse l'heure de fin prévue</p>
       )}

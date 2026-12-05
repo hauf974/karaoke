@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,20 +15,23 @@ from ..evening_service import (
 )
 from ..models import Evening, QueueEntry, QueueStatus, Singer, Track, TrackStatus
 from ..playback import PlaybackHub
+from ..song_requests import Name
 from ..queue import (
     DuplicateTrackError,
     QueueLimitError,
+    QueueChangedError,
     add_to_queue,
+    apply_order,
+    change_singer,
     get_or_create_singer,
     hold,
     ordered_queue,
     pick_next,
-    pin,
     postpone,
     remove,
     restore_pins,
     resume,
-    unpin,
+    songs_sung_counts,
     unpin_all,
 )
 from .admin_settings import read_settings
@@ -61,9 +64,21 @@ class QueueEntryRead(BaseModel):
     duration_seconds: float
 
 
-class AddToQueuePayload(BaseModel):
+class SingerPayload(BaseModel):
+    # Un des prénoms de la soirée ou un nouveau nom (section 2, mode animateur).
+    # Nettoyé des espaces, puis refusé s'il est vide (422).
+    singer_name: Name
+
+
+class AddToQueuePayload(SingerPayload):
     track_id: int
-    singer_name: str = Field(min_length=1, max_length=255)
+
+
+def _limit_error(limit: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=f"Ce chanteur a déjà {limit} chansons en attente",
+    )
 
 
 def _read(session: Session, entry: QueueEntry) -> QueueEntryRead:
@@ -156,12 +171,33 @@ def post_queue(
         )
     except QueueLimitError:
         session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Ce chanteur a déjà {settings.queue_limit_per_singer} chansons en attente"
-            ),
-        )
+        raise _limit_error(settings.queue_limit_per_singer)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.get("/queue/current", response_model=QueueEntryRead | None)
+def get_queue_current(session: Session = Depends(get_session)) -> QueueEntryRead | None:
+    """Chanson en cours (carte « En cours » de la télécommande), ou rien."""
+    evening = require_open_evening(session)
+    entry = current_entry(session, evening)
+    return _read(session, entry) if entry is not None else None
+
+
+@router.put("/queue/{entry_id}/singer", response_model=QueueEntryRead)
+def put_singer(
+    entry_id: int, payload: SingerPayload, session: Session = Depends(get_session)
+) -> QueueEntryRead:
+    """Modifie le chanteur d'une entrée, avec la même identité qu'à l'ajout."""
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    limit = read_settings(session).queue_limit_per_singer
+    singer = get_or_create_singer(session, evening, payload.singer_name)
+    try:
+        change_singer(session, evening, entry, singer, limit=limit)
+    except QueueLimitError:
+        session.rollback()
+        raise _limit_error(limit)
     session.commit()
     return _read(session, entry)
 
@@ -213,32 +249,6 @@ def post_report(entry_id: int, session: Session = Depends(get_session)) -> None:
     session.commit()
 
 
-class PositionPayload(BaseModel):
-    position: int = Field(ge=0)
-
-
-@router.put("/queue/{entry_id}/position", response_model=QueueEntryRead)
-def put_position(
-    entry_id: int, payload: PositionPayload, session: Session = Depends(get_session)
-) -> QueueEntryRead:
-    evening = require_open_evening(session)
-    entry = _get_entry(session, evening.id, entry_id)
-    pin(entry, payload.position)
-    session.commit()
-    return _read(session, entry)
-
-
-@router.delete("/queue/{entry_id}/position", response_model=QueueEntryRead)
-def delete_position(
-    entry_id: int, session: Session = Depends(get_session)
-) -> QueueEntryRead:
-    evening = require_open_evening(session)
-    entry = _get_entry(session, evening.id, entry_id)
-    unpin(entry)
-    session.commit()
-    return _read(session, entry)
-
-
 class AdvanceResult(BaseModel):
     track_id: int | None
     queue_entry_id: int | None
@@ -252,6 +262,9 @@ class WaitPayload(BaseModel):
 
 
 class AdvancePayload(WaitPayload):
+    # La télécommande sans chanson en cours : 409 si une chanson a démarré
+    # entre-temps (écran ou autre appareil), plutôt que de la terminer.
+    expect_idle: bool = False
     # Le bouton « Chanson suivante » de la télécommande force toujours le
     # passage (respect_stop_flag=False, valeur par défaut). L'écran, au
     # contraire, respecte le drapeau d'arrêt différé à la fin naturelle
@@ -281,6 +294,11 @@ async def post_advance(
     evening = require_open_evening(session)
     payload = payload or AdvancePayload()
     _check_expected_entry(session, evening, payload.expected_entry_id)
+    if payload.expect_idle and current_entry(session, evening) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Une chanson a démarré entre-temps",
+        )
     hub: PlaybackHub = request.app.state.playback
     next_entry = await advance_evening(
         session, evening, hub, respect_stop_flag=payload.respect_stop_flag
@@ -349,3 +367,48 @@ def post_undo_auto_sort(
     )
     session.commit()
     return [_read(session, entry) for entry in ordered_queue(session, evening)]
+
+
+class OrderPayload(BaseModel):
+    # File telle que l'animateur la voyait au moment du dépôt, dans l'ordre.
+    expected_ids: list[int]
+    # Épinglages voulus : l'entrée déplacée et les entrées déjà épinglées,
+    # à leur rang affiché.
+    pins: list[PinRead]
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "OrderPayload":
+        entry_ids = [pin.entry_id for pin in self.pins]
+        positions = [pin.position for pin in self.pins]
+        if len(set(self.expected_ids)) != len(self.expected_ids):
+            raise ValueError("identifiant en double dans expected_ids")
+        if len(set(entry_ids)) != len(entry_ids) or len(set(positions)) != len(positions):
+            raise ValueError("identifiant ou rang en double dans pins")
+        if not set(entry_ids) <= set(self.expected_ids) or any(
+            position >= len(self.expected_ids) for position in positions
+        ):
+            raise ValueError("épinglage hors de la file affichée")
+        return self
+
+
+@router.put("/queue/order", response_model=list[QueueEntryRead])
+def put_order(
+    payload: OrderPayload, session: Session = Depends(get_session)
+) -> list[QueueEntryRead]:
+    """Réordonnancement atomique : tous les épinglages dans une transaction,
+    refusé (409) si la file a changé depuis l'affichage."""
+    evening = require_open_evening(session)
+    try:
+        order = apply_order(
+            ordered_queue(session, evening),
+            payload.expected_ids,
+            [(pin.entry_id, pin.position) for pin in payload.pins],
+            songs_sung_counts(session, evening),
+        )
+    except QueueChangedError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="La file a changé entre-temps"
+        )
+    session.commit()
+    return [_read(session, entry) for entry in order]

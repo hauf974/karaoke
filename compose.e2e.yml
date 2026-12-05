@@ -58,6 +58,12 @@ services:
       <<: *e2e-passwords
       BASE_URL: http://web:8000
       HOME: /tmp
+      # Navigateur en français, comme les téléphones et le kiosque du bar :
+      # les champs d'heure natifs suivent la langue du système (24 heures),
+      # que ni la locale du contexte ni l'option --lang ne changent.
+      LANG: fr_FR.UTF-8
+      LANGUAGE: fr
+      LC_ALL: fr_FR.UTF-8
     # Captures et rapports relisibles depuis l'hôte (dossier ignoré par git).
     volumes:
       - ./e2e/artifacts:/e2e/artifacts

@@ -8,8 +8,11 @@ from app.models.base import utcnow
 from app.queue import (
     DuplicateTrackError,
     QueueLimitError,
+    QueueChangedError,
     add_to_queue,
+    apply_order,
     build_order,
+    change_singer,
     end_position,
     find_singer_by_device,
     get_or_create_singer,
@@ -26,7 +29,6 @@ from app.queue import (
     restore_pins,
     resume,
     songs_sung_counts,
-    unpin,
     unpin_all,
 )
 
@@ -317,16 +319,13 @@ def test_mark_done_feeds_the_song_count_used_by_sort(session):
     assert entry.done_at is not None
 
 
-def test_pin_and_unpin(session):
+def test_pin(session):
     evening = make_evening(session)
     singer = get_or_create_singer(session, evening, "Kevin")
     entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
 
     pin(entry, 0)
     assert entry.manual_position == 0
-
-    unpin(entry)
-    assert entry.manual_position is None
 
 
 class Pinned:
@@ -375,3 +374,109 @@ def test_unpin_all_then_restore_pins():
     c.manual_position = 0
     restore_pins([a, b, c], previous + [(99, 1)])
     assert [entry.manual_position for entry in (a, b, c)] == [0, 4, 0]
+
+
+def test_change_singer_reassigns_entry_and_keeps_waiting_since(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    since = entry.waiting_since
+
+    change_singer(session, evening, entry, julie)
+
+    assert entry.singer_id == julie.id
+    assert entry.waiting_since == since
+
+
+def test_change_singer_enforces_limit_of_the_new_singer(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    add_to_queue(session, evening, track_id=make_track(session).id, singer=julie, limit=1)
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+
+    with pytest.raises(QueueLimitError):
+        change_singer(session, evening, entry, julie, limit=1)
+    assert entry.singer_id == kevin.id
+
+
+def test_change_singer_to_same_singer_ignores_the_limit(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin, limit=1)
+
+    change_singer(session, evening, entry, kevin, limit=1)
+
+    assert entry.singer_id == kevin.id
+
+
+def test_change_singer_of_playing_entry_ignores_the_limit(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    add_to_queue(session, evening, track_id=make_track(session).id, singer=julie, limit=1)
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    mark_playing(entry)
+
+    change_singer(session, evening, entry, julie, limit=1)
+
+    assert entry.singer_id == julie.id
+
+
+def test_apply_order_renormalizes_stale_pins(session):
+    evening = make_evening(session)
+    entries = []
+    for name in "CDE":
+        singer = get_or_create_singer(session, evening, name)
+        entries.append(
+            add_to_queue(
+                session, evening, track_id=make_track(session).id, singer=singer, auto_sort=False
+            )
+        )
+    c, d, e = entries
+    # Épinglages périmés : rangs 2, 3 et 4 pour une file de trois entrées.
+    for entry, position in zip(entries, (2, 3, 4)):
+        entry.manual_position = position
+
+    ids = [entry.id for entry in entries]
+    order = apply_order(entries, ids, [(c.id, 0), (e.id, 1), (d.id, 2)], {})
+
+    assert order == [c, e, d]
+    assert [entry.manual_position for entry in order] == [0, 1, 2]
+
+
+def test_apply_order_pins_shift_floating_entries_and_renumber(session):
+    evening = make_evening(session)
+    a, b, c = (
+        add_to_queue(
+            session,
+            evening,
+            track_id=make_track(session).id,
+            singer=get_or_create_singer(session, evening, name),
+        )
+        for name in "ABC"
+    )
+    c.manual_position = 7  # rang trop grand : affichée en dernier
+
+    order = apply_order([a, b, c], [a.id, b.id, c.id], [(a.id, 1)], {})
+
+    assert order == [b, a, c]
+    assert (a.manual_position, b.manual_position, c.manual_position) == (1, None, 2)
+
+
+def test_apply_order_refuses_a_queue_that_changed(session):
+    evening = make_evening(session)
+    a, b = (
+        add_to_queue(
+            session,
+            evening,
+            track_id=make_track(session).id,
+            singer=get_or_create_singer(session, evening, name),
+        )
+        for name in "AB"
+    )
+    for expected in ([a.id], [b.id, a.id], [a.id, b.id, 42]):
+        with pytest.raises(QueueChangedError):
+            apply_order([a, b], expected, [(b.id, 0)], {})
+    assert (a.manual_position, b.manual_position) == (None, None)

@@ -1,16 +1,13 @@
 import { APIRequestContext, Browser, Page, expect, test } from "@playwright/test";
 import { expectStatus, loggedIn } from "./api";
+import { PROFILES, expectNoPageScroll, expectTabBarInView } from "./remote";
 
 // Sprint 3 : coquille de la télécommande et onglet Recherche (cahier,
 // sections 5 et 8), sur deux téléphones. Catalogue fabriqué par
 // tools/seed_e2e.py. Ce fichier passe après screen-lyrics.spec.ts (ordre
 // alphabétique, un seul processus) : la piste de l'écran a alors été chantée
-// une fois, « Les plus chantées » n'est pas vide.
-
-const PROFILES = [
-  { width: 360, height: 640 },
-  { width: 390, height: 844 },
-];
+// une fois, « Les plus chantées » n'est pas vide. Il passe aussi après
+// telecommande-lecture.spec.ts, qui fait chanter quelques « Refrain ».
 
 const REQUEST_CREATED_MESSAGE = "Demande prise en compte : le titre sera prochainement disponible.";
 
@@ -30,6 +27,7 @@ async function openRemote(browser: Browser, viewport: { width: number; height: n
     viewport,
     hasTouch: true,
     isMobile: true,
+    locale: "fr-FR",
     storageState: await remote.storageState(),
   });
   const page = await context.newPage();
@@ -52,33 +50,6 @@ function searchField(page: Page) {
 
 function resultTitles(page: Page) {
   return page.getByRole("list", { name: "Résultats" }).locator(".track-row__title");
-}
-
-/** La page elle-même ne défile jamais, même forcée. */
-async function expectNoPageScroll(page: Page) {
-  const metrics = await page.evaluate(() => {
-    const root = document.scrollingElement as HTMLElement;
-    const fits = root.scrollHeight <= window.innerHeight;
-    window.scrollTo(0, 10_000);
-    root.scrollTop = 10_000;
-    return { fits, scrollY: window.scrollY, scrollTop: root.scrollTop };
-  });
-  expect(metrics).toEqual({ fits: true, scrollY: 0, scrollTop: 0 });
-}
-
-/** Barre d'onglets visible, entièrement dans la fenêtre, cibles de 48 px. */
-async function expectTabBarInView(page: Page, viewport: { height: number }) {
-  const bar = page.getByRole("tablist");
-  await expect(bar).toBeVisible();
-  const box = await bar.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-  for (const tab of await page.getByRole("tab").all()) {
-    const tabBox = await tab.boundingBox();
-    expect(tabBox!.height).toBeGreaterThanOrEqual(48);
-    expect(tabBox!.width).toBeGreaterThanOrEqual(48);
-  }
 }
 
 function emptySearches(searches: URL[]): URL[] {
@@ -253,7 +224,7 @@ for (const viewport of PROFILES) {
 
       // La file de l'onglet Lecture suit l'ajout.
       await page.getByRole("tab", { name: "Lecture" }).click();
-      await expect(page.locator(".queue-entry", { hasText: singer })).toBeVisible();
+      await expect(page.locator(".queue-tile", { hasText: singer })).toBeVisible();
 
       await context.close();
     });
@@ -279,7 +250,16 @@ test("/join : plus chantées puis recherche", async ({ browser }) => {
   // Champ vide : les plus chantées (section 5), par la route du client.
   await mostPlayed;
   await expect(page.getByText("Les plus chantées")).toBeVisible();
-  await expect(page.locator(".library-search__results button")).toHaveText([/Lignes très longues/]);
+  // La liste complète, dans l'ordre du classement du serveur : elle ne
+  // dépend pas des chansons que les autres recettes ont fait chanter avant.
+  const ranking = (await (await page.request.get("/api/client/most-played?limit=20")).json()) as {
+    artist: string;
+    title: string;
+  }[];
+  expect(ranking.length).toBeGreaterThan(0);
+  await expect(page.locator(".library-search__results button")).toHaveText(
+    ranking.map((track) => `${track.artist} — ${track.title}`),
+  );
   await page.getByLabel("Chercher un titre").fill("chanson cachee");
   await expect(page.locator(".library-search__results button")).toHaveText([/Chanson cachée/]);
   await context.close();

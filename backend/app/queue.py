@@ -27,6 +27,10 @@ class QueueLimitError(Exception):
     """Le chanteur a déjà atteint sa limite de chansons en attente."""
 
 
+class QueueChangedError(Exception):
+    """La file a changé depuis l'affichage sur lequel porte la demande."""
+
+
 def get_open_evening(session: Session) -> Evening | None:
     return session.scalars(
         select(Evening).where(Evening.status == EveningStatus.OPEN)
@@ -137,6 +141,16 @@ def pick_next(session: Session, evening: Evening) -> QueueEntry | None:
     return None
 
 
+def _waiting_count(session: Session, evening: Evening, singer: Singer) -> int:
+    return session.scalar(
+        select(func.count()).where(
+            QueueEntry.evening_id == evening.id,
+            QueueEntry.singer_id == singer.id,
+            QueueEntry.status.in_(_COUNTS_TOWARD_LIMIT),
+        )
+    )
+
+
 def add_to_queue(
     session: Session,
     evening: Evening,
@@ -160,14 +174,7 @@ def add_to_queue(
     if duplicate is not None:
         raise DuplicateTrackError()
 
-    current = session.scalar(
-        select(func.count()).where(
-            QueueEntry.evening_id == evening.id,
-            QueueEntry.singer_id == singer.id,
-            QueueEntry.status.in_(_COUNTS_TOWARD_LIMIT),
-        )
-    )
-    if current >= limit:
+    if _waiting_count(session, evening, singer) >= limit:
         raise QueueLimitError()
 
     now = utcnow()
@@ -182,6 +189,29 @@ def add_to_queue(
     session.add(entry)
     session.flush()
     return entry
+
+
+def change_singer(
+    session: Session,
+    evening: Evening,
+    entry: QueueEntry,
+    singer: Singer,
+    *,
+    limit: int = DEFAULT_QUEUE_LIMIT_PER_SINGER,
+) -> None:
+    """Attribue l'entrée à un autre chanteur de la soirée (section 8).
+
+    La limite par chanteur s'applique comme à l'ajout, sauf si l'entrée ne
+    compte pas dans la limite (chanson en cours) ou ne change pas de chanteur.
+    L'ancienneté d'attente est conservée ; une entrée non épinglée reprend la
+    place que l'algorithme de tri donne à son nouveau chanteur.
+    """
+    if entry.singer_id == singer.id:
+        return
+    counts = entry.status in _COUNTS_TOWARD_LIMIT
+    if counts and _waiting_count(session, evening, singer) >= limit:
+        raise QueueLimitError()
+    entry.singer_id = singer.id
 
 
 def hold(entry: QueueEntry) -> None:
@@ -213,10 +243,6 @@ def pin(entry: QueueEntry, position: int) -> None:
     entry.manual_position = max(position, 0)
 
 
-def unpin(entry: QueueEntry) -> None:
-    entry.manual_position = None
-
-
 def end_position(entries: list[QueueEntry]) -> int:
     """Position d'épinglage en fin de file : après toutes les entrées, et après
 
@@ -240,6 +266,36 @@ def pin_first(entries: list[QueueEntry], entry: QueueEntry) -> None:
 
 
 Pins = list[tuple[int, int]]
+
+
+def apply_order(
+    entries: list[QueueEntry],
+    expected_ids: list[int],
+    pins: Pins,
+    song_counts: dict[int, int],
+) -> list[QueueEntry]:
+    """Réordonnancement manuel de la file (glisser-déposer, section 3).
+
+    `entries` est la file actuelle, dans son ordre ; `expected_ids` celle que
+    voyait l'animateur au moment du dépôt. Si elles diffèrent (chanson passée
+    en lecture, « Attendre », ajout ou retrait depuis un autre appareil), les
+    rangs demandés ne veulent plus rien dire : `QueueChangedError`, rien
+    n'est modifié. Sinon, pose les épinglages demandés, puis renormalise :
+    chaque entrée épinglée est réépinglée à son rang dans l'ordre obtenu.
+    Sans cette étape, un épinglage périmé (rang devenu trop grand après des
+    chansons passées, ou décalé par `pin_first` et `end_position`) ne
+    correspondrait plus au rang affiché. Les entrées non épinglées le restent.
+    """
+    if [entry.id for entry in entries] != expected_ids:
+        raise QueueChangedError()
+    by_id = {entry.id: entry for entry in entries}
+    for entry_id, position in pins:
+        pin(by_id[entry_id], position)
+    order = build_order(entries, song_counts)
+    for index, entry in enumerate(order):
+        if entry.manual_position is not None:
+            entry.manual_position = index
+    return order
 
 
 def unpin_all(entries: list[QueueEntry]) -> Pins:

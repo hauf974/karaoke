@@ -232,6 +232,19 @@ export interface AdvanceResult {
 export interface AdvancePayload {
   respect_stop_flag?: boolean;
   expected_entry_id?: number | null;
+  // Sans chanson en cours : 409 si une chanson a démarré entre-temps.
+  expect_idle?: boolean;
+}
+
+/** Épinglage retiré par « Trier automatiquement », à renvoyer pour annuler. */
+export interface QueuePin {
+  entry_id: number;
+  position: number;
+}
+
+export interface AutoSortResult {
+  previous_pins: QueuePin[];
+  queue: QueueEntry[];
 }
 
 export interface NextUp {
@@ -471,16 +484,33 @@ export const api = {
   reportQueueEntry(entryId: number): Promise<void> {
     return request<void>("POST", `/api/remote/queue/${entryId}/report`);
   },
-  pinQueueEntry(entryId: number, position: number): Promise<QueueEntry> {
-    return request<QueueEntry>("PUT", `/api/remote/queue/${entryId}/position`, {
-      position,
+  reorderQueue(expectedIds: number[], pins: QueuePin[]): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("PUT", "/api/remote/queue/order", {
+      expected_ids: expectedIds,
+      pins,
     });
-  },
-  unpinQueueEntry(entryId: number): Promise<QueueEntry> {
-    return request<QueueEntry>("DELETE", `/api/remote/queue/${entryId}/position`);
   },
   advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
     return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);
+  },
+  waitCurrent(expectedEntryId: number): Promise<AdvanceResult> {
+    return request<AdvanceResult>("POST", "/api/remote/queue/wait", {
+      expected_entry_id: expectedEntryId,
+    });
+  },
+  getCurrentEntry(): Promise<QueueEntry | null> {
+    return request<QueueEntry | null>("GET", "/api/remote/queue/current");
+  },
+  changeEntrySinger(entryId: number, singerName: string): Promise<QueueEntry> {
+    return request<QueueEntry>("PUT", `/api/remote/queue/${entryId}/singer`, {
+      singer_name: singerName,
+    });
+  },
+  autoSortQueue(): Promise<AutoSortResult> {
+    return request<AutoSortResult>("POST", "/api/remote/queue/auto-sort");
+  },
+  undoAutoSort(pins: QueuePin[]): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("POST", "/api/remote/queue/auto-sort/undo", { pins });
   },
   getNextUp(): Promise<NextUp | null> {
     return request<NextUp | null>("GET", "/api/remote/queue/next");
