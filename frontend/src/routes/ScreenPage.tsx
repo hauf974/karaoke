@@ -2,6 +2,11 @@ import { CSSProperties, Suspense, lazy, useEffect, useRef, useState } from "reac
 import { AnnouncementPublic, DisplaySettings, NextUp, TrackSummary, api } from "../api";
 import { buildJoinUrl } from "../client/joinUrl";
 import { LoginGate } from "../components/LoginGate";
+import {
+  CURRENT_LINE_COMFORTABLE_CHARS,
+  SIDE_LINE_COMFORTABLE_CHARS,
+  lyricScale,
+} from "../lyrics/scale";
 import { LrcLine, LyricsView, selectLyrics } from "../lyrics/select";
 import { isTrackFinished, shouldRequestAdvance } from "../player/endOfTrack";
 import { PlayerEngine } from "../player/engine";
@@ -433,23 +438,36 @@ function Screen() {
             <p className="screen-empty">Plus de chansons en attente</p>
           ) : (
             <div className="lyrics">
-              <p className="lyric lyric--previous">{view.previous}</p>
+              <p className="lyric lyric--previous" style={sideLineStyle(view.previous)}>
+                {view.previous}
+              </p>
               <p
                 className="lyric lyric--current"
-                style={{ "--fill": view.fill } as CSSProperties}
+                style={
+                  {
+                    "--fill": view.fill,
+                    "--scale": lyricScale(view.current, CURRENT_LINE_COMFORTABLE_CHARS),
+                  } as CSSProperties
+                }
               >
                 <span className="lyric__base">{view.current}</span>
                 <span className="lyric__fill" aria-hidden="true">
                   {view.current}
                 </span>
               </p>
-              <p className="lyric lyric--next">{view.next}</p>
+              <p className="lyric lyric--next" style={sideLineStyle(view.next)}>
+                {view.next}
+              </p>
             </div>
           )}
         </>
       )}
     </div>
   );
+}
+
+function sideLineStyle(text: string | null): CSSProperties {
+  return { "--scale": lyricScale(text, SIDE_LINE_COMFORTABLE_CHARS) } as CSSProperties;
 }
 
 function AnnouncementBanner({ text }: { text: string }) {
