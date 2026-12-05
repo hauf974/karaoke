@@ -15,6 +15,7 @@ from .db import (
     initialise_schema,
 )
 from .evening_service import recover_interrupted_songs
+from .lyrics_index import backfill_lyrics_index
 from .maintenance import run_maintenance
 from .playback import PlaybackHub
 from .routes import (
@@ -44,8 +45,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         initialise_schema(engine)
         apply_schema_migrations(engine)
         session_factory = create_session_factory(engine)
-        with session_factory() as recovery_session:
-            recover_interrupted_songs(recovery_session)
+        with session_factory() as startup_session:
+            recover_interrupted_songs(startup_session)
+            backfill_lyrics_index(startup_session, settings.library_dir)
         playback = PlaybackHub(session_factory)
         for target in (app, api):
             target.state.engine = engine

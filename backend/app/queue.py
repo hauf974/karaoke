@@ -144,7 +144,12 @@ def add_to_queue(
     track_id: int,
     singer: Singer,
     limit: int = DEFAULT_QUEUE_LIMIT_PER_SINGER,
+    auto_sort: bool = True,
 ) -> QueueEntry:
+    """`auto_sort` reflète le réglage `queue_auto_sort_on_add` : à faux, la
+
+    nouvelle entrée est épinglée en fin de file (section 3).
+    """
     duplicate = session.scalars(
         select(QueueEntry).where(
             QueueEntry.evening_id == evening.id,
@@ -172,6 +177,7 @@ def add_to_queue(
         singer_id=singer.id,
         requested_at=now,
         waiting_since=now,
+        manual_position=None if auto_sort else end_position(ordered_queue(session, evening)),
     )
     session.add(entry)
     session.flush()
@@ -209,6 +215,60 @@ def pin(entry: QueueEntry, position: int) -> None:
 
 def unpin(entry: QueueEntry) -> None:
     entry.manual_position = None
+
+
+def end_position(entries: list[QueueEntry]) -> int:
+    """Position d'épinglage en fin de file : après toutes les entrées, et après
+
+    le plus grand épinglage existant pour que deux ajouts successifs restent
+    dans leur ordre même si la file a raccourci entre-temps.
+    """
+    pins = [entry.manual_position + 1 for entry in entries if entry.manual_position is not None]
+    return max([len(entries), *pins])
+
+
+def pin_first(entries: list[QueueEntry], entry: QueueEntry) -> None:
+    """Épingle `entry` en tête de file (« Attendre », section 3). Les autres
+
+    épinglages reculent d'un rang, comme les entrées qu'ils côtoient : ils
+    gardent leur place relative et aucun n'est à égalité avec la tête.
+    """
+    for other in entries:
+        if other.manual_position is not None:
+            other.manual_position += 1
+    entry.manual_position = 0
+
+
+Pins = list[tuple[int, int]]
+
+
+def unpin_all(entries: list[QueueEntry]) -> Pins:
+    """« Trier automatiquement » (section 3) : retire tous les épinglages et
+
+    renvoie les couples (entrée, position) retirés, de quoi annuler.
+    """
+    previous = [
+        (entry.id, entry.manual_position)
+        for entry in entries
+        if entry.manual_position is not None
+    ]
+    for entry in entries:
+        entry.manual_position = None
+    return previous
+
+
+def restore_pins(entries: list[QueueEntry], pins: Pins) -> None:
+    """Annule un tri automatique : rétablit les épinglages donnés sur les
+
+    entrées restées non épinglées. Un épinglage posé après le tri (« Attendre »,
+    ajout en fin de file, déplacement) n'est pas touché ; les entrées inconnues
+    de `entries` (sorties de la file, ou d'une autre soirée) sont ignorées.
+    """
+    by_id = {entry.id: entry for entry in entries}
+    for entry_id, position in pins:
+        entry = by_id.get(entry_id)
+        if entry is not None and entry.manual_position is None:
+            pin(entry, position)
 
 
 def mark_playing(entry: QueueEntry) -> None:

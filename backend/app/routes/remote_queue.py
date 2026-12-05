@@ -7,8 +7,13 @@ from sqlalchemy.orm import Session
 
 from ..auth import require_remote
 from ..db import get_session
-from ..evening_service import advance_evening
-from ..models import QueueEntry, QueueStatus, Singer, Track, TrackStatus
+from ..evening_service import (
+    NoSongToSwapError,
+    advance_evening,
+    current_entry,
+    wait_current,
+)
+from ..models import Evening, QueueEntry, QueueStatus, Singer, Track, TrackStatus
 from ..playback import PlaybackHub
 from ..queue import (
     DuplicateTrackError,
@@ -21,8 +26,10 @@ from ..queue import (
     pin,
     postpone,
     remove,
+    restore_pins,
     resume,
     unpin,
+    unpin_all,
 )
 from .admin_settings import read_settings
 from .remote_evening import require_open_evening
@@ -139,6 +146,7 @@ def post_queue(
             track_id=payload.track_id,
             singer=singer,
             limit=settings.queue_limit_per_singer,
+            auto_sort=settings.queue_auto_sort_on_add,
         )
     except DuplicateTrackError:
         session.rollback()
@@ -236,16 +244,32 @@ class AdvanceResult(BaseModel):
     queue_entry_id: int | None
 
 
-class AdvancePayload(BaseModel):
+class WaitPayload(BaseModel):
+    # Protège du double déclenchement (écran et bouton, ou deux écrans) :
+    # si fourni et différent de la chanson actuellement en cours, la route
+    # ne fait rien et répond 409 plutôt que de consommer une deuxième entrée.
+    expected_entry_id: int | None = None
+
+
+class AdvancePayload(WaitPayload):
     # Le bouton « Chanson suivante » de la télécommande force toujours le
     # passage (respect_stop_flag=False, valeur par défaut). L'écran, au
     # contraire, respecte le drapeau d'arrêt différé à la fin naturelle
     # d'une chanson (bloc E).
     respect_stop_flag: bool = False
-    # Protège du double déclenchement (écran et bouton, ou deux écrans) :
-    # si fourni et différent de la chanson actuellement en cours, la route
-    # ne fait rien et répond 409 plutôt que de consommer une deuxième entrée.
-    expected_entry_id: int | None = None
+
+
+def _check_expected_entry(
+    session: Session, evening: Evening, expected_entry_id: int | None
+) -> None:
+    if expected_entry_id is None:
+        return
+    current = current_entry(session, evening)
+    if current is None or current.id != expected_entry_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La chanson en cours a déjà changé",
+        )
 
 
 @router.post("/queue/advance", response_model=AdvanceResult)
@@ -256,17 +280,7 @@ async def post_advance(
 ) -> AdvanceResult:
     evening = require_open_evening(session)
     payload = payload or AdvancePayload()
-    if payload.expected_entry_id is not None:
-        current = session.scalars(
-            select(QueueEntry).where(
-                QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
-            )
-        ).first()
-        if current is None or current.id != payload.expected_entry_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="La chanson en cours a déjà changé",
-            )
+    _check_expected_entry(session, evening, payload.expected_entry_id)
     hub: PlaybackHub = request.app.state.playback
     next_entry = await advance_evening(
         session, evening, hub, respect_stop_flag=payload.respect_stop_flag
@@ -275,3 +289,63 @@ async def post_advance(
         track_id=next_entry.track_id if next_entry else None,
         queue_entry_id=next_entry.id if next_entry else None,
     )
+
+
+@router.post("/queue/wait", response_model=AdvanceResult)
+async def post_wait(
+    request: Request,
+    payload: WaitPayload | None = Body(default=None),
+    session: Session = Depends(get_session),
+) -> AdvanceResult:
+    """« Attendre » : renvoie la chanson qui vient de démarrer à sa place."""
+    evening = require_open_evening(session)
+    _check_expected_entry(session, evening, payload.expected_entry_id if payload else None)
+    hub: PlaybackHub = request.app.state.playback
+    try:
+        started = await wait_current(session, evening, hub)
+    except NoSongToSwapError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Il faut une chanson en cours et une chanson suivante",
+        )
+    return AdvanceResult(track_id=started.track_id, queue_entry_id=started.id)
+
+
+class PinRead(BaseModel):
+    entry_id: int
+    position: int = Field(ge=0)
+
+
+class AutoSortResult(BaseModel):
+    # À renvoyer tel quel à `/queue/auto-sort/undo` pour annuler.
+    previous_pins: list[PinRead]
+    queue: list[QueueEntryRead]
+
+
+class UndoAutoSortPayload(BaseModel):
+    pins: list[PinRead]
+
+
+@router.post("/queue/auto-sort", response_model=AutoSortResult)
+def post_auto_sort(session: Session = Depends(get_session)) -> AutoSortResult:
+    evening = require_open_evening(session)
+    previous = unpin_all(ordered_queue(session, evening))
+    session.commit()
+    return AutoSortResult(
+        previous_pins=[
+            PinRead(entry_id=entry_id, position=position) for entry_id, position in previous
+        ],
+        queue=[_read(session, entry) for entry in ordered_queue(session, evening)],
+    )
+
+
+@router.post("/queue/auto-sort/undo", response_model=list[QueueEntryRead])
+def post_undo_auto_sort(
+    payload: UndoAutoSortPayload, session: Session = Depends(get_session)
+) -> list[QueueEntryRead]:
+    evening = require_open_evening(session)
+    restore_pins(
+        ordered_queue(session, evening), [(pin.entry_id, pin.position) for pin in payload.pins]
+    )
+    session.commit()
+    return [_read(session, entry) for entry in ordered_queue(session, evening)]

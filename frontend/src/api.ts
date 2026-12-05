@@ -125,6 +125,7 @@ export interface AdminSettings {
   audio_effects_enabled: boolean;
   queue_sort_algorithm: QueueSortAlgorithm;
   queue_limit_per_singer: number;
+  queue_auto_sort_on_add: boolean;
   inter_song_wait_seconds: number;
   banner_enabled: boolean;
   announcement_display_seconds: number;
@@ -142,6 +143,7 @@ export interface AdminSettingsUpdate {
   audio_effects_enabled?: boolean;
   queue_sort_algorithm?: QueueSortAlgorithm;
   queue_limit_per_singer?: number;
+  queue_auto_sort_on_add?: boolean;
   inter_song_wait_seconds?: number;
   banner_enabled?: boolean;
   announcement_display_seconds?: number;

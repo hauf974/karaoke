@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..evening_service import can_still_accept, estimate_queue_end
+from ..history import most_played
+from ..lyrics_index import search_lyrics
 from ..models import (
     Evening,
     ImportChannel,
@@ -163,6 +165,29 @@ def search_tracks(
     return [TrackSummary.from_track(track) for track in tracks]
 
 
+@router.get("/lyrics-search", response_model=list[TrackSummary])
+def get_lyrics_search(
+    q: str = Query(""),
+    limit: int = Query(20, ge=1, le=50),
+    ctx: ClientContext = Depends(require_client),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """Même recherche dans les paroles que la télécommande, sans les pistes « à vérifier »."""
+    tracks = search_lyrics(session, q=q, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,))
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/most-played", response_model=list[TrackSummary])
+def get_most_played(
+    limit: int = Query(20, ge=1, le=50),
+    ctx: ClientContext = Depends(require_client),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """Même classement que la télécommande, sans les pistes « à vérifier »."""
+    tracks = most_played(session, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,))
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
 class ClientQueueEntryRead(BaseModel):
     id: int
     status: QueueStatus
@@ -210,6 +235,7 @@ def post_queue(
             track_id=payload.track_id,
             singer=ctx.singer,
             limit=ctx.settings.queue_limit_per_singer,
+            auto_sort=ctx.settings.queue_auto_sort_on_add,
         )
     except DuplicateTrackError:
         session.rollback()

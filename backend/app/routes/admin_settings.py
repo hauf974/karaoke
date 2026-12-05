@@ -22,6 +22,9 @@ DEFAULT_AUDIO_EFFECTS_ENABLED = False
 QueueSortAlgorithm = Literal["equite_jamais_chante"]
 DEFAULT_QUEUE_SORT_ALGORITHM: QueueSortAlgorithm = "equite_jamais_chante"
 DEFAULT_QUEUE_LIMIT_PER_SINGER = 3
+# Tri automatique à l'ajout (section 3) : désactivé, une nouvelle chanson est
+# épinglée en fin de file au lieu de prendre sa place selon l'algorithme.
+DEFAULT_QUEUE_AUTO_SORT_ON_ADD = True
 # Sert aussi de décompte par défaut de l'écran d'attente entre deux chansons
 # (section 7) : les deux notions se recouvrent, un seul réglage.
 DEFAULT_INTER_SONG_WAIT_SECONDS = 5
@@ -46,6 +49,7 @@ class SettingsRead(BaseModel):
     audio_effects_enabled: bool
     queue_sort_algorithm: QueueSortAlgorithm
     queue_limit_per_singer: int
+    queue_auto_sort_on_add: bool
     inter_song_wait_seconds: int
     banner_enabled: bool
     announcement_display_seconds: int
@@ -61,6 +65,7 @@ class SettingsUpdate(BaseModel):
     audio_effects_enabled: bool | None = None
     queue_sort_algorithm: QueueSortAlgorithm | None = None
     queue_limit_per_singer: int | None = Field(default=None, ge=1)
+    queue_auto_sort_on_add: bool | None = None
     inter_song_wait_seconds: int | None = Field(default=None, ge=0)
     banner_enabled: bool | None = None
     announcement_display_seconds: int | None = Field(default=None, ge=1)
@@ -99,6 +104,9 @@ def read_settings(session: Session) -> SettingsRead:
         ),
         queue_limit_per_singer=_read_int(
             session, "queue_limit_per_singer", DEFAULT_QUEUE_LIMIT_PER_SINGER
+        ),
+        queue_auto_sort_on_add=_read_bool(
+            session, "queue_auto_sort_on_add", DEFAULT_QUEUE_AUTO_SORT_ON_ADD
         ),
         inter_song_wait_seconds=_read_int(
             session, "inter_song_wait_seconds", DEFAULT_INTER_SONG_WAIT_SECONDS
@@ -151,6 +159,14 @@ def update_settings_values(
         session.merge(
             KeyValue(
                 key="queue_limit_per_singer", value=str(payload.queue_limit_per_singer)
+            )
+        )
+        changed = True
+    if payload.queue_auto_sort_on_add is not None:
+        session.merge(
+            KeyValue(
+                key="queue_auto_sort_on_add",
+                value="true" if payload.queue_auto_sort_on_add else "false",
             )
         )
         changed = True
