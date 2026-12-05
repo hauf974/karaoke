@@ -30,11 +30,11 @@ export function useEveningSnapshot(trackId: number | null, online: boolean) {
   };
 
   useEffect(() => {
-    if (!pollingAllowed(sync.current)) {
-      return; // relu à la fin de l'envoi, quand `sending` repasse à faux
-    }
     let cancelled = false;
     const load = () => {
+      if (!pollingAllowed(sync.current)) {
+        return; // pendant un envoi : sa réponse fait foi
+      }
       const startedAt = sync.current.generation;
       loadEveningSnapshot(api)
         .then((value) => {
@@ -50,7 +50,7 @@ export function useEveningSnapshot(trackId: number | null, online: boolean) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [signal, trackId, online, sending]);
+  }, [signal, trackId, online]);
 
   // Ordre affiché tout de suite (dépôt, tri, annulation), avant la relecture.
   const showQueue = useCallback((queue: QueueEntry[]) => {
@@ -58,17 +58,22 @@ export function useEveningSnapshot(trackId: number | null, online: boolean) {
     setSnapshot((value) => ({ ...value, queue }));
   }, []);
 
-  /** Affiche `queue` et envoie `action` ; aucune relecture ne s'applique
-   * pendant l'envoi, puis la file est relue. */
+  /** Affiche `queue`, envoie `action` puis affiche la file qu'elle renvoie,
+   * sans relecture ; aucune relecture ne s'applique pendant l'envoi. Une
+   * erreur est propagée : à l'appelant de relire la file. */
   const sendQueue = useCallback(
-    async (queue: QueueEntry[], action: () => Promise<unknown>) => {
+    async (queue: QueueEntry[], action: () => Promise<QueueEntry[]>) => {
       showQueue(queue);
       mark("sendStart");
       setSending(true);
       try {
-        await action();
-      } finally {
+        const result = await action();
         mark("sendEnd");
+        showQueue(result);
+      } finally {
+        if (sync.current.sending) {
+          mark("sendEnd");
+        }
         setSending(false);
       }
     },

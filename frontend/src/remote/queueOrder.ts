@@ -7,13 +7,16 @@ interface Movable {
 
 export interface PlannedMove<T> {
   order: T[];
+  // File affichée avant le dépôt : le serveur refuse (409) si elle a changé.
+  expectedIds: number[];
   pins: QueuePin[];
 }
 
 /** Dépôt d'une tuile de la file à la place d'une autre (glisser-déposer).
  *
- * Renvoie l'ordre affiché tout de suite et les épinglages à envoyer d'un
- * bloc à `PUT /api/remote/queue/order` : l'entrée déplacée et toutes les
+ * Renvoie l'ordre affiché tout de suite, la file affichée avant le dépôt et
+ * les épinglages à envoyer d'un bloc à `PUT /api/remote/queue/order` :
+ * l'entrée déplacée et toutes les
  * entrées déjà épinglées, chacune à son rang affiché. Le rang stocké d'un
  * épinglage peut être périmé (chansons passées depuis, décalages de « Attendre »
  * ou de l'ajout en fin de file) : seul le rang affiché fait foi. Les entrées
@@ -37,5 +40,5 @@ export function planMove<T extends Movable>(
   const pins = order.flatMap((entry, index) =>
     entry.pinned ? [{ entry_id: entry.id, position: index }] : [],
   );
-  return { order, pins };
+  return { order, expectedIds: entries.map((entry) => entry.id), pins };
 }

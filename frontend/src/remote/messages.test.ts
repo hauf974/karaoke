@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import { actionErrorMessage, requestErrorMessage } from "./messages";
+import {
+  QUEUE_CHANGED_NOTICE,
+  actionErrorMessage,
+  dropFailureMessage,
+  requestErrorMessage,
+} from "./messages";
+
+describe("dropFailureMessage", () => {
+  it("file changée ailleurs (409) : message discret, pas le texte de l'API", () => {
+    expect(dropFailureMessage(new ApiError(409, "La file a changé entre-temps"))).toBe(
+      QUEUE_CHANGED_NOTICE,
+    );
+  });
+
+  it("autre refus ou coupure : le message d'action habituel", () => {
+    expect(dropFailureMessage(new ApiError(422, "Saisie invalide."))).toBe("Saisie invalide.");
+    expect(dropFailureMessage(new TypeError("Failed to fetch"))).toBe("Action impossible, réessayez.");
+  });
+});
 
 describe("requestErrorMessage", () => {
   it("traduit un code connu dans le texte du cahier", () => {

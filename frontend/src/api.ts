@@ -484,8 +484,11 @@ export const api = {
   reportQueueEntry(entryId: number): Promise<void> {
     return request<void>("POST", `/api/remote/queue/${entryId}/report`);
   },
-  reorderQueue(pins: QueuePin[]): Promise<QueueEntry[]> {
-    return request<QueueEntry[]>("PUT", "/api/remote/queue/order", { pins });
+  reorderQueue(expectedIds: number[], pins: QueuePin[]): Promise<QueueEntry[]> {
+    return request<QueueEntry[]>("PUT", "/api/remote/queue/order", {
+      expected_ids: expectedIds,
+      pins,
+    });
   },
   advanceQueue(payload?: AdvancePayload): Promise<AdvanceResult> {
     return request<AdvanceResult>("POST", "/api/remote/queue/advance", payload);

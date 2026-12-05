@@ -12,17 +12,21 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { useState } from "react";
 import { QueueEntry, api } from "../api";
 import { EntrySheet } from "./EntrySheet";
+import { dropFailureMessage } from "./messages";
 import { planMove } from "./queueOrder";
 import { QueueTile } from "./QueueTile";
-import { useAction } from "./useAction";
 
 interface Props {
   queue: QueueEntry[];
   // Vrai pendant l'envoi d'un dépôt : un seul envoi à la fois.
   sending: boolean;
-  // Affiche l'ordre tout de suite, puis envoie le réordonnancement.
-  sendQueue: (queue: QueueEntry[], action: () => Promise<unknown>) => Promise<void>;
+  // Affiche l'ordre tout de suite, envoie le réordonnancement, affiche sa réponse.
+  sendQueue: (queue: QueueEntry[], action: () => Promise<QueueEntry[]>) => Promise<void>;
+  // Une action sur la file a commencé (retire l'offre « Annuler »).
+  onQueueAction: () => void;
+  // Action de la feuille d'options terminée : file relue.
   onQueueChange: () => void;
+  onRefresh: () => void;
 }
 
 // La file est une colonne : la tuile ne suit le doigt que verticalement.
@@ -37,9 +41,9 @@ const AUTO_SCROLL = { threshold: { x: 0, y: 0.1 } };
 /** File de l'onglet Lecture : glisser-déposer par la poignée (pointeur,
  * toucher et clavier, défilement automatique près des bords par dnd-kit),
  * options de chaque tuile dans une feuille. */
-export function QueueBoard({ queue, sending, sendQueue, onQueueChange }: Props) {
+export function QueueBoard({ queue, sending, sendQueue, onQueueAction, onQueueChange, onRefresh }: Props) {
   const [selected, setSelected] = useState<QueueEntry | null>(null);
-  const { error, run } = useAction();
+  const [notice, setNotice] = useState<string | null>(null);
   const sensors = useSensors(
     // Quelques pixels avant de saisir la tuile : un simple appui sur la
     // poignée ne déclenche rien.
@@ -52,9 +56,16 @@ export function QueueBoard({ queue, sending, sendQueue, onQueueChange }: Props) 
     if (!plan) {
       return;
     }
-    // Tous les épinglages d'un bloc, appliqués dans une seule transaction.
-    await run(() => sendQueue(plan.order, () => api.reorderQueue(plan.pins)));
-    onQueueChange();
+    onQueueAction();
+    setNotice(null);
+    try {
+      // Tous les épinglages d'un bloc, appliqués dans une seule transaction ;
+      // la file renvoyée est affichée telle quelle.
+      await sendQueue(plan.order, () => api.reorderQueue(plan.expectedIds, plan.pins));
+    } catch (err) {
+      setNotice(dropFailureMessage(err));
+      onRefresh();
+    }
   };
 
   if (queue.length === 0) {
@@ -78,7 +89,11 @@ export function QueueBoard({ queue, sending, sendQueue, onQueueChange }: Props) 
           </ol>
         </SortableContext>
       </DndContext>
-      {error && <p className="error">{error}</p>}
+      {notice && (
+        <p className="hint queue-board__notice" role="status">
+          {notice}
+        </p>
+      )}
       {selected && (
         <EntrySheet
           entry={selected}

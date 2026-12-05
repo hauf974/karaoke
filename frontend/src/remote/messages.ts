@@ -20,3 +20,11 @@ export function requestErrorMessage(err: unknown): string {
 export function actionErrorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Action impossible, réessayez.";
 }
+
+export const QUEUE_CHANGED_NOTICE = "La file a changé entre-temps : la voici à jour.";
+
+/** Message d'un dépôt refusé. Un 409 n'est pas une faute de l'animateur :
+ * la file a bougé ailleurs (écran, autre appareil), elle vient d'être relue. */
+export function dropFailureMessage(err: unknown): string {
+  return err instanceof ApiError && err.status === 409 ? QUEUE_CHANGED_NOTICE : actionErrorMessage(err);
+}

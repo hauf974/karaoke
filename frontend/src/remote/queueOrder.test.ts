@@ -33,6 +33,7 @@ describe("planMove", () => {
     const [c, d, e] = [entry(3, true), entry(4, true), entry(5, true)];
     const plan = planMove([c, d, e], 5, 4)!;
     expect(ids(plan.order)).toEqual([3, 5, 4]);
+    expect(plan.expectedIds).toEqual([3, 4, 5]);
     expect(plan.pins).toEqual([
       { entry_id: 3, position: 0 },
       { entry_id: 5, position: 1 },

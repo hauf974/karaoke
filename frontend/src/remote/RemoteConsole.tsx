@@ -32,8 +32,9 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
   // Compteur des actions sur la file autres que le tri : chacune retire
   // l'offre « Annuler » du dernier tri, qui ne refléterait plus la file.
   const [queueActions, setQueueActions] = useState(0);
+  const noteQueueAction = () => setQueueActions((value) => value + 1);
   const queueChanged = () => {
-    setQueueActions((value) => value + 1);
+    noteQueueAction();
     refresh();
   };
 
@@ -86,7 +87,9 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
               queue={queue}
               sending={sending}
               sendQueue={sendQueue}
+              onQueueAction={noteQueueAction}
               onQueueChange={queueChanged}
+              onRefresh={refresh}
             />
           ) : (
             <p className="hint">{NO_EVENING_HINT}</p>
@@ -104,7 +107,7 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
       </main>
       <AutoSortBar
         hidden={tab !== "playback"}
-        disabled={!evening || queue.length < 2}
+        disabled={!evening || queue.length < 2 || sending}
         queueActions={queueActions}
         onSorted={showQueue}
         onQueueChange={refresh}
