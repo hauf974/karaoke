@@ -1,17 +1,20 @@
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { SingerSummary, TrackSummary, api } from "../api";
 
 interface Props {
   track: TrackSummary;
-  onAdded: () => void;
-  onCancel: () => void;
+  // Faux quand la file dépasse l'heure de fin : l'animateur peut forcer
+  // l'ajout, avec l'avertissement de la section 3.
+  accepting: boolean;
+  onAdded: (singerName: string) => void;
 }
 
-/** Choix du chanteur après sélection d'un titre : liste des prénoms déjà
+/** Choix du chanteur après sélection d'un titre : un des prénoms déjà utilisés
 
- * utilisés dans la soirée, avec création à la volée d'un nouveau nom
- * (section 2, mode animateur). */
-export function AddToQueueForm({ track, onAdded, onCancel }: Props) {
+ * dans la soirée, ou un nouveau nom (section 2, mode animateur). Les règles
+ * (doublon, limite par chanteur) sont appliquées par le serveur, dont le
+ * message est affiché tel quel. */
+export function AddToQueueForm({ track, accepting, onAdded }: Props) {
   const [singers, setSingers] = useState<SingerSummary[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,15 +27,17 @@ export function AddToQueueForm({ track, onAdded, onCancel }: Props) {
       .catch(() => setSingers([]));
   }, []);
 
-  const submit = async () => {
-    if (!name.trim()) {
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const singerName = name.trim();
+    if (!singerName) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await api.addToQueue(track.id, name.trim());
-      onAdded();
+      await api.addToQueue(track.id, singerName);
+      onAdded(singerName);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur inattendue");
     } finally {
@@ -41,34 +46,43 @@ export function AddToQueueForm({ track, onAdded, onCancel }: Props) {
   };
 
   return (
-    <div className="add-to-queue">
-      <p>
-        <strong>{track.artist}</strong> — {track.title}
+    <form className="add-to-queue" onSubmit={submit}>
+      <p className="add-to-queue__track">
+        <strong>{track.title}</strong>
+        <span>{track.artist}</span>
       </p>
+      {singers.length > 0 && (
+        <div className="singer-choices" role="group" aria-label="Chanteurs de la soirée">
+          {singers.map((singer) => (
+            <button
+              key={singer.id}
+              type="button"
+              className="singer-choice"
+              aria-pressed={singer.name === name.trim()}
+              onClick={() => setName(singer.name)}
+            >
+              {singer.name}
+            </button>
+          ))}
+        </div>
+      )}
       <label>
-        Chanteur
+        {singers.length > 0 ? "Ou un nouveau chanteur" : "Chanteur"}
         <input
-          list="remote-singers"
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Prénom…"
-          autoFocus
+          autoComplete="off"
+          enterKeyHint="done"
         />
       </label>
-      <datalist id="remote-singers">
-        {singers.map((singer) => (
-          <option key={singer.id} value={singer.name} />
-        ))}
-      </datalist>
+      {!accepting && (
+        <p className="warning">Attention, la file d'attente dépasse l'heure de fin prévue</p>
+      )}
       {error && <p className="error">{error}</p>}
-      <div className="row">
-        <button type="button" disabled={busy || !name.trim()} onClick={submit}>
-          Ajouter à la file
-        </button>
-        <button type="button" disabled={busy} onClick={onCancel}>
-          Annuler
-        </button>
-      </div>
-    </div>
+      <button type="submit" className="sheet__action" disabled={busy || !name.trim()}>
+        Ajouter
+      </button>
+    </form>
   );
 }
