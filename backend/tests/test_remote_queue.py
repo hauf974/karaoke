@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import REMOTE_PASSWORD
+from tests.conftest import ADMIN_PASSWORD, REMOTE_PASSWORD
 
 EVENING_URL = "/api/remote/evening"
 QUEUE_URL = "/api/remote/queue"
@@ -123,16 +123,13 @@ def test_report_marks_track_to_check_and_removes_entry(evening, make_track):
     assert evening.get(f"/api/library/tracks/{track.id}").json()["status"] == "to_check"
 
 
-def test_pin_then_unpin(evening, make_track):
+def test_pin(evening, make_track):
     entry = evening.post(
         QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
     ).json()
 
     pinned = evening.put(f"{QUEUE_URL}/{entry['id']}/position", json={"position": 0}).json()
     assert pinned["pinned"] is True
-
-    unpinned = evening.delete(f"{QUEUE_URL}/{entry['id']}/position").json()
-    assert unpinned["pinned"] is False
 
 
 def test_unknown_entry_is_404(evening):
@@ -326,7 +323,107 @@ def test_change_singer_validates_input(evening, make_track):
     entry = evening.post(
         QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
     ).json()
-    empty = evening.put(f"{QUEUE_URL}/{entry['id']}/singer", json={"singer_name": ""})
-    assert empty.status_code == 422
+    for blank in ("", "   "):
+        response = evening.put(f"{QUEUE_URL}/{entry['id']}/singer", json={"singer_name": blank})
+        assert response.status_code == 422
     unknown = evening.put(f"{QUEUE_URL}/9999/singer", json={"singer_name": "Julie"})
     assert unknown.status_code == 404
+
+
+def test_add_to_queue_rejects_blank_singer_name(evening, make_track):
+    response = evening.post(QUEUE_URL, json={"track_id": make_track().id, "singer_name": "   "})
+    assert response.status_code == 422
+    assert evening.get(SINGERS_URL).json() == []
+
+
+def test_advance_expecting_idle_refuses_when_a_song_plays(evening, make_track):
+    for name in ("Kevin", "Julie"):
+        evening.post(QUEUE_URL, json={"track_id": make_track().id, "singer_name": name})
+
+    first = evening.post(f"{QUEUE_URL}/advance", json={"expect_idle": True})
+    assert first.status_code == 200
+    playing = first.json()["queue_entry_id"]
+
+    refused = evening.post(f"{QUEUE_URL}/advance", json={"expect_idle": True})
+    assert refused.status_code == 409
+    assert evening.get(f"{QUEUE_URL}/current").json()["id"] == playing
+
+
+def _titles(entries: list[dict]) -> list[str]:
+    return [entry["title"] for entry in entries]
+
+
+def test_order_renormalizes_stale_pins(client, evening, make_track):
+    """Tri à l'ajout désactivé : A à E épinglées de 0 à 4. Après deux chansons
+    passées, C, D et E restent épinglées à 2, 3 et 4 alors qu'elles sont
+    affichées aux rangs 0, 1 et 2. E déposée sur D doit donner C, E, D."""
+    from fastapi.testclient import TestClient
+
+    admin = TestClient(client.app)
+    admin.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
+    admin.put("/api/admin/settings", json={"queue_auto_sort_on_add": False})
+    entries = {}
+    for title in "ABCDE":
+        track = make_track(title=title)
+        entries[title] = evening.post(
+            QUEUE_URL, json={"track_id": track.id, "singer_name": f"Chanteur {title}"}
+        ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+    evening.post(f"{QUEUE_URL}/advance")
+    assert _titles(evening.get(QUEUE_URL).json()) == ["C", "D", "E"]
+
+    pins = [
+        {"entry_id": entries["C"]["id"], "position": 0},
+        {"entry_id": entries["E"]["id"], "position": 1},
+        {"entry_id": entries["D"]["id"], "position": 2},
+    ]
+    response = evening.put(f"{QUEUE_URL}/order", json={"pins": pins})
+    assert response.status_code == 200
+    assert _titles(response.json()) == ["C", "E", "D"]
+    assert _titles(evening.get(QUEUE_URL).json()) == ["C", "E", "D"]
+
+    # Un nouveau déplacement part des rangs affichés : D remonte en tête.
+    pins = [
+        {"entry_id": entries["D"]["id"], "position": 0},
+        {"entry_id": entries["C"]["id"], "position": 1},
+        {"entry_id": entries["E"]["id"], "position": 2},
+    ]
+    assert _titles(evening.put(f"{QUEUE_URL}/order", json={"pins": pins}).json()) == [
+        "D",
+        "C",
+        "E",
+    ]
+
+
+def test_order_keeps_unpinned_entries_floating(evening, make_track):
+    ids = [
+        evening.post(
+            QUEUE_URL, json={"track_id": make_track(title=title).id, "singer_name": title}
+        ).json()["id"]
+        for title in "ABC"
+    ]
+    body = evening.put(
+        f"{QUEUE_URL}/order", json={"pins": [{"entry_id": ids[2], "position": 0}]}
+    ).json()
+    assert [(entry["title"], entry["pinned"]) for entry in body] == [
+        ("C", True),
+        ("A", False),
+        ("B", False),
+    ]
+
+
+def test_order_is_all_or_nothing_when_an_entry_left_the_queue(evening, make_track):
+    ids = [
+        evening.post(
+            QUEUE_URL, json={"track_id": make_track(title=title).id, "singer_name": title}
+        ).json()["id"]
+        for title in "AB"
+    ]
+    evening.delete(f"{QUEUE_URL}/{ids[0]}")
+    pins = [{"entry_id": ids[1], "position": 0}, {"entry_id": ids[0], "position": 1}]
+    assert evening.put(f"{QUEUE_URL}/order", json={"pins": pins}).status_code == 409
+    assert [entry["pinned"] for entry in evening.get(QUEUE_URL).json()] == [False]
+
+
+def test_order_requires_open_evening(remote):
+    assert remote.put(f"{QUEUE_URL}/order", json={"pins": []}).status_code == 404

@@ -27,6 +27,10 @@ class QueueLimitError(Exception):
     """Le chanteur a déjà atteint sa limite de chansons en attente."""
 
 
+class UnknownEntryError(Exception):
+    """L'entrée n'est plus dans la file (retirée ou passée entre-temps)."""
+
+
 def get_open_evening(session: Session) -> Evening | None:
     return session.scalars(
         select(Evening).where(Evening.status == EveningStatus.OPEN)
@@ -239,10 +243,6 @@ def pin(entry: QueueEntry, position: int) -> None:
     entry.manual_position = max(position, 0)
 
 
-def unpin(entry: QueueEntry) -> None:
-    entry.manual_position = None
-
-
 def end_position(entries: list[QueueEntry]) -> int:
     """Position d'épinglage en fin de file : après toutes les entrées, et après
 
@@ -266,6 +266,31 @@ def pin_first(entries: list[QueueEntry], entry: QueueEntry) -> None:
 
 
 Pins = list[tuple[int, int]]
+
+
+def apply_order(
+    entries: list[QueueEntry], pins: Pins, song_counts: dict[int, int]
+) -> list[QueueEntry]:
+    """Réordonnancement manuel de la file (glisser-déposer, section 3).
+
+    Pose les épinglages demandés, puis renormalise : chaque entrée épinglée
+    est réépinglée à son rang dans l'ordre obtenu. Sans cette étape, un
+    épinglage périmé (rang devenu trop grand après des chansons passées,
+    ou décalé par `pin_first` et `end_position`) ne correspondrait plus au
+    rang affiché, et un déplacement suivant donnerait un autre ordre que
+    celui que voit l'animateur. Les entrées non épinglées le restent.
+    """
+    by_id = {entry.id: entry for entry in entries}
+    for entry_id, position in pins:
+        entry = by_id.get(entry_id)
+        if entry is None:
+            raise UnknownEntryError()
+        pin(entry, position)
+    order = build_order(entries, song_counts)
+    for index, entry in enumerate(order):
+        if entry.manual_position is not None:
+            entry.manual_position = index
+    return order
 
 
 def unpin_all(entries: list[QueueEntry]) -> Pins:

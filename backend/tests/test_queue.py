@@ -8,7 +8,9 @@ from app.models.base import utcnow
 from app.queue import (
     DuplicateTrackError,
     QueueLimitError,
+    UnknownEntryError,
     add_to_queue,
+    apply_order,
     build_order,
     change_singer,
     end_position,
@@ -27,7 +29,6 @@ from app.queue import (
     restore_pins,
     resume,
     songs_sung_counts,
-    unpin,
     unpin_all,
 )
 
@@ -318,16 +319,13 @@ def test_mark_done_feeds_the_song_count_used_by_sort(session):
     assert entry.done_at is not None
 
 
-def test_pin_and_unpin(session):
+def test_pin(session):
     evening = make_evening(session)
     singer = get_or_create_singer(session, evening, "Kevin")
     entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
 
     pin(entry, 0)
     assert entry.manual_position == 0
-
-    unpin(entry)
-    assert entry.manual_position is None
 
 
 class Pinned:
@@ -424,3 +422,48 @@ def test_change_singer_of_playing_entry_ignores_the_limit(session):
     change_singer(session, evening, entry, julie, limit=1)
 
     assert entry.singer_id == julie.id
+
+
+def test_apply_order_renormalizes_stale_pins(session):
+    evening = make_evening(session)
+    entries = []
+    for name in "CDE":
+        singer = get_or_create_singer(session, evening, name)
+        entries.append(
+            add_to_queue(
+                session, evening, track_id=make_track(session).id, singer=singer, auto_sort=False
+            )
+        )
+    c, d, e = entries
+    # Épinglages périmés : rangs 2, 3 et 4 pour une file de trois entrées.
+    for entry, position in zip(entries, (2, 3, 4)):
+        entry.manual_position = position
+
+    order = apply_order(entries, [(c.id, 0), (e.id, 1), (d.id, 2)], {})
+
+    assert order == [c, e, d]
+    assert [entry.manual_position for entry in order] == [0, 1, 2]
+
+
+def test_apply_order_pins_shift_floating_entries_and_renumber(session):
+    evening = make_evening(session)
+    a, b, c = (
+        add_to_queue(
+            session,
+            evening,
+            track_id=make_track(session).id,
+            singer=get_or_create_singer(session, evening, name),
+        )
+        for name in "ABC"
+    )
+    c.manual_position = 7  # rang trop grand : affichée en dernier
+
+    order = apply_order([a, b, c], [(a.id, 1)], {})
+
+    assert order == [b, a, c]
+    assert (a.manual_position, b.manual_position, c.manual_position) == (1, None, 2)
+
+
+def test_apply_order_rejects_unknown_entry(session):
+    with pytest.raises(UnknownEntryError):
+        apply_order([], [(42, 0)], {})

@@ -15,10 +15,13 @@ from ..evening_service import (
 )
 from ..models import Evening, QueueEntry, QueueStatus, Singer, Track, TrackStatus
 from ..playback import PlaybackHub
+from ..song_requests import Name
 from ..queue import (
     DuplicateTrackError,
     QueueLimitError,
+    UnknownEntryError,
     add_to_queue,
+    apply_order,
     change_singer,
     get_or_create_singer,
     hold,
@@ -29,7 +32,7 @@ from ..queue import (
     remove,
     restore_pins,
     resume,
-    unpin,
+    songs_sung_counts,
     unpin_all,
 )
 from .admin_settings import read_settings
@@ -64,7 +67,8 @@ class QueueEntryRead(BaseModel):
 
 class SingerPayload(BaseModel):
     # Un des prénoms de la soirée ou un nouveau nom (section 2, mode animateur).
-    singer_name: str = Field(min_length=1, max_length=255)
+    # Nettoyé des espaces, puis refusé s'il est vide (422).
+    singer_name: Name
 
 
 class AddToQueuePayload(SingerPayload):
@@ -261,17 +265,6 @@ def put_position(
     return _read(session, entry)
 
 
-@router.delete("/queue/{entry_id}/position", response_model=QueueEntryRead)
-def delete_position(
-    entry_id: int, session: Session = Depends(get_session)
-) -> QueueEntryRead:
-    evening = require_open_evening(session)
-    entry = _get_entry(session, evening.id, entry_id)
-    unpin(entry)
-    session.commit()
-    return _read(session, entry)
-
-
 class AdvanceResult(BaseModel):
     track_id: int | None
     queue_entry_id: int | None
@@ -285,6 +278,9 @@ class WaitPayload(BaseModel):
 
 
 class AdvancePayload(WaitPayload):
+    # La télécommande sans chanson en cours : 409 si une chanson a démarré
+    # entre-temps (écran ou autre appareil), plutôt que de la terminer.
+    expect_idle: bool = False
     # Le bouton « Chanson suivante » de la télécommande force toujours le
     # passage (respect_stop_flag=False, valeur par défaut). L'écran, au
     # contraire, respecte le drapeau d'arrêt différé à la fin naturelle
@@ -314,6 +310,11 @@ async def post_advance(
     evening = require_open_evening(session)
     payload = payload or AdvancePayload()
     _check_expected_entry(session, evening, payload.expected_entry_id)
+    if payload.expect_idle and current_entry(session, evening) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Une chanson a démarré entre-temps",
+        )
     hub: PlaybackHub = request.app.state.playback
     next_entry = await advance_evening(
         session, evening, hub, respect_stop_flag=payload.respect_stop_flag
@@ -382,3 +383,30 @@ def post_undo_auto_sort(
     )
     session.commit()
     return [_read(session, entry) for entry in ordered_queue(session, evening)]
+
+
+class OrderPayload(BaseModel):
+    # Épinglages voulus après un glisser-déposer : l'entrée déplacée et les
+    # entrées déjà épinglées, à leur rang affiché.
+    pins: list[PinRead]
+
+
+@router.put("/queue/order", response_model=list[QueueEntryRead])
+def put_order(
+    payload: OrderPayload, session: Session = Depends(get_session)
+) -> list[QueueEntryRead]:
+    """Réordonnancement atomique : tous les épinglages dans une transaction."""
+    evening = require_open_evening(session)
+    try:
+        order = apply_order(
+            ordered_queue(session, evening),
+            [(pin.entry_id, pin.position) for pin in payload.pins],
+            songs_sung_counts(session, evening),
+        )
+    except UnknownEntryError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="La file a changé entre-temps"
+        )
+    session.commit()
+    return [_read(session, entry) for entry in order]
