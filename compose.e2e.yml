@@ -1,0 +1,66 @@
+# Recette visuelle Playwright, entièrement dans des conteneurs (sprint 1).
+# Lancement : ./e2e/run.sh (voir la section « Commandes de test » de CLAUDE.md).
+#
+# Isolée de l'application de dev : nom de projet et réseau propres, images à
+# noms distincts (ne remplacent jamais karaoke-web), aucun port publié, base et
+# bibliothèque en mémoire (tmpfs) perdues à l'arrêt.
+name: karaoke-e2e
+
+# Mots de passe fictifs, propres à la recette : aucune valeur réelle.
+x-e2e-passwords: &e2e-passwords
+  E2E_ADMIN_PASSWORD: recette-admin
+  E2E_REMOTE_PASSWORD: recette-remote
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    image: karaoke-e2e-web
+    command: ["sh", "/e2e/start-web.sh"]
+    environment:
+      <<: *e2e-passwords
+    volumes:
+      - ./e2e/start-web.sh:/e2e/start-web.sh:ro
+    tmpfs:
+      - /data
+      - /library
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Pistes factices envoyées par l'API d'administration (tools/seed_e2e.py).
+  seed:
+    image: karaoke-e2e-web
+    pull_policy: never
+    command: ["python", "/repo/tools/seed_e2e.py"]
+    environment:
+      ADMIN_PASSWORD: recette-admin
+      SERVER_URL: http://web:8000
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./tools:/repo/tools:ro
+    depends_on:
+      web:
+        condition: service_healthy
+
+  e2e:
+    build:
+      context: ./e2e
+    image: karaoke-e2e-playwright
+    # Utilisateur de l'hôte (exporté par e2e/run.sh) : les captures lui
+    # appartiennent, il peut les relire et les effacer sans sudo.
+    user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
+    environment:
+      <<: *e2e-passwords
+      BASE_URL: http://web:8000
+      HOME: /tmp
+    # Captures et rapports relisibles depuis l'hôte (dossier ignoré par git).
+    volumes:
+      - ./e2e/artifacts:/e2e/artifacts
+    depends_on:
+      seed:
+        condition: service_completed_successfully

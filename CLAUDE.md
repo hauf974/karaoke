@@ -106,6 +106,13 @@ docker run --rm karaoke-worker python -m pytest -q -m "not slow"
 docker run --rm -w /repo -v "$(pwd)":/repo:ro \
   -e PYTHONPATH=/repo/backend:/repo/worker karaoke-worker \
   python -m pytest -q tools
+
+# Recette visuelle Playwright (sprint 1), entièrement dans des conteneurs :
+# projet compose `karaoke-e2e` isolé (réseau propre, aucun port publié, base
+# et bibliothèque éphémères, mots de passe fictifs), supprimé en fin de course.
+# Arguments transmis à `playwright test` (par exemple `-g 1024x768`).
+# Captures : e2e/artifacts/screenshots/ ; rapport : e2e/artifacts/report/.
+./e2e/run.sh
 ```
 
 Si `karaoke-web` ou `karaoke-worker` n'existent pas encore localement, les construire d'abord avec `docker compose build` (ou `docker build --target web -t karaoke-web .` / `docker build -t karaoke-worker ./worker` selon le Dockerfile concerné).
