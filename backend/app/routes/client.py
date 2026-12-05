@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..evening_service import can_still_accept, estimate_queue_end
+from ..history import most_played
 from ..models import (
     Evening,
     ImportChannel,
@@ -160,6 +161,17 @@ def search_tracks(
     tracks = search_library(
         session, q=q, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,)
     )
+    return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/most-played", response_model=list[TrackSummary])
+def get_most_played(
+    limit: int = Query(20, ge=1, le=50),
+    ctx: ClientContext = Depends(require_client),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """Même classement que la télécommande, sans les pistes « à vérifier »."""
+    tracks = most_played(session, limit=limit, exclude_statuses=(TrackStatus.TO_CHECK,))
     return [TrackSummary.from_track(track) for track in tracks]
 
 

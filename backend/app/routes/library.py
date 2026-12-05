@@ -4,15 +4,17 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import require_any_role
 from ..config import Settings, get_settings
 from ..db import get_session
+from ..history import most_played, play_counts
 from ..lyrics import parse_lrc
 from ..models import Track, TrackStatus
 from ..models.tracks import fold
+from ..search import rank_tracks
 
 router = APIRouter(
     prefix="/library",
@@ -50,26 +52,25 @@ def search_library(
     limit: int,
     exclude_statuses: tuple[TrackStatus, ...] = (),
 ) -> list[Track]:
-    """Recherche accent-insensible sur artiste et titre, partagée par la
+    """Recherche classée sur artiste et titre, partagée par la télécommande et
 
-    télécommande et l'interface client (section 5). `exclude_statuses` sert au
-    client : une piste signalée défectueuse (`to_check`) ne doit pas lui être
-    proposée.
+    l'interface client (section 5). Le filtrage se fait en SQL, le classement en
+    Python (`rank_tracks`) : quelques milliers de titres au plus. `exclude_statuses`
+    sert au client : une piste signalée défectueuse (`to_check`) ne doit pas lui
+    être proposée.
     """
-    query = select(Track).order_by(Track.artist, Track.title, Track.id).limit(limit)
+    query = select(Track)
     if exclude_statuses:
         query = query.where(Track.status.not_in(exclude_statuses))
     terms = fold(q).split()
-    if terms:
+    for term in terms:
         query = query.where(
-            and_(
-                *(
-                    or_(Track.artist_folded.contains(term), Track.title_folded.contains(term))
-                    for term in terms
-                )
+            or_(
+                Track.artist_folded.contains(term, autoescape=True),
+                Track.title_folded.contains(term, autoescape=True),
             )
         )
-    return list(session.scalars(query))
+    return rank_tracks(session.scalars(query), terms, play_counts(session))[:limit]
 
 
 @router.get("/tracks", response_model=list[TrackSummary])
@@ -80,6 +81,15 @@ def search_tracks(
 ) -> list[TrackSummary]:
     tracks = search_library(session, q=q, limit=limit)
     return [TrackSummary.from_track(track) for track in tracks]
+
+
+@router.get("/most-played", response_model=list[TrackSummary])
+def get_most_played(
+    limit: int = Query(20, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> list[TrackSummary]:
+    """« Les plus chantées » (section 11), affiché quand le champ de recherche est vide."""
+    return [TrackSummary.from_track(track) for track in most_played(session, limit=limit)]
 
 
 @router.get("/tracks/{track_id}", response_model=TrackSummary)
