@@ -19,6 +19,7 @@ from ..queue import (
     DuplicateTrackError,
     QueueLimitError,
     add_to_queue,
+    change_singer,
     get_or_create_singer,
     hold,
     ordered_queue,
@@ -61,9 +62,20 @@ class QueueEntryRead(BaseModel):
     duration_seconds: float
 
 
-class AddToQueuePayload(BaseModel):
-    track_id: int
+class SingerPayload(BaseModel):
+    # Un des prénoms de la soirée ou un nouveau nom (section 2, mode animateur).
     singer_name: str = Field(min_length=1, max_length=255)
+
+
+class AddToQueuePayload(SingerPayload):
+    track_id: int
+
+
+def _limit_error(limit: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=f"Ce chanteur a déjà {limit} chansons en attente",
+    )
 
 
 def _read(session: Session, entry: QueueEntry) -> QueueEntryRead:
@@ -156,12 +168,33 @@ def post_queue(
         )
     except QueueLimitError:
         session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Ce chanteur a déjà {settings.queue_limit_per_singer} chansons en attente"
-            ),
-        )
+        raise _limit_error(settings.queue_limit_per_singer)
+    session.commit()
+    return _read(session, entry)
+
+
+@router.get("/queue/current", response_model=QueueEntryRead | None)
+def get_queue_current(session: Session = Depends(get_session)) -> QueueEntryRead | None:
+    """Chanson en cours (carte « En cours » de la télécommande), ou rien."""
+    evening = require_open_evening(session)
+    entry = current_entry(session, evening)
+    return _read(session, entry) if entry is not None else None
+
+
+@router.put("/queue/{entry_id}/singer", response_model=QueueEntryRead)
+def put_singer(
+    entry_id: int, payload: SingerPayload, session: Session = Depends(get_session)
+) -> QueueEntryRead:
+    """Modifie le chanteur d'une entrée, avec la même identité qu'à l'ajout."""
+    evening = require_open_evening(session)
+    entry = _get_entry(session, evening.id, entry_id)
+    limit = read_settings(session).queue_limit_per_singer
+    singer = get_or_create_singer(session, evening, payload.singer_name)
+    try:
+        change_singer(session, evening, entry, singer, limit=limit)
+    except QueueLimitError:
+        session.rollback()
+        raise _limit_error(limit)
     session.commit()
     return _read(session, entry)
 

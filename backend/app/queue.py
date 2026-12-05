@@ -137,6 +137,16 @@ def pick_next(session: Session, evening: Evening) -> QueueEntry | None:
     return None
 
 
+def _waiting_count(session: Session, evening: Evening, singer: Singer) -> int:
+    return session.scalar(
+        select(func.count()).where(
+            QueueEntry.evening_id == evening.id,
+            QueueEntry.singer_id == singer.id,
+            QueueEntry.status.in_(_COUNTS_TOWARD_LIMIT),
+        )
+    )
+
+
 def add_to_queue(
     session: Session,
     evening: Evening,
@@ -160,14 +170,7 @@ def add_to_queue(
     if duplicate is not None:
         raise DuplicateTrackError()
 
-    current = session.scalar(
-        select(func.count()).where(
-            QueueEntry.evening_id == evening.id,
-            QueueEntry.singer_id == singer.id,
-            QueueEntry.status.in_(_COUNTS_TOWARD_LIMIT),
-        )
-    )
-    if current >= limit:
+    if _waiting_count(session, evening, singer) >= limit:
         raise QueueLimitError()
 
     now = utcnow()
@@ -182,6 +185,29 @@ def add_to_queue(
     session.add(entry)
     session.flush()
     return entry
+
+
+def change_singer(
+    session: Session,
+    evening: Evening,
+    entry: QueueEntry,
+    singer: Singer,
+    *,
+    limit: int = DEFAULT_QUEUE_LIMIT_PER_SINGER,
+) -> None:
+    """Attribue l'entrée à un autre chanteur de la soirée (section 8).
+
+    La limite par chanteur s'applique comme à l'ajout, sauf si l'entrée ne
+    compte pas dans la limite (chanson en cours) ou ne change pas de chanteur.
+    L'ancienneté d'attente est conservée ; une entrée non épinglée reprend la
+    place que l'algorithme de tri donne à son nouveau chanteur.
+    """
+    if entry.singer_id == singer.id:
+        return
+    counts = entry.status in _COUNTS_TOWARD_LIMIT
+    if counts and _waiting_count(session, evening, singer) >= limit:
+        raise QueueLimitError()
+    entry.singer_id = singer.id
 
 
 def hold(entry: QueueEntry) -> None:

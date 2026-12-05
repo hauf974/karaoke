@@ -10,6 +10,7 @@ from app.queue import (
     QueueLimitError,
     add_to_queue,
     build_order,
+    change_singer,
     end_position,
     find_singer_by_device,
     get_or_create_singer,
@@ -375,3 +376,51 @@ def test_unpin_all_then_restore_pins():
     c.manual_position = 0
     restore_pins([a, b, c], previous + [(99, 1)])
     assert [entry.manual_position for entry in (a, b, c)] == [0, 4, 0]
+
+
+def test_change_singer_reassigns_entry_and_keeps_waiting_since(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    since = entry.waiting_since
+
+    change_singer(session, evening, entry, julie)
+
+    assert entry.singer_id == julie.id
+    assert entry.waiting_since == since
+
+
+def test_change_singer_enforces_limit_of_the_new_singer(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    add_to_queue(session, evening, track_id=make_track(session).id, singer=julie, limit=1)
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+
+    with pytest.raises(QueueLimitError):
+        change_singer(session, evening, entry, julie, limit=1)
+    assert entry.singer_id == kevin.id
+
+
+def test_change_singer_to_same_singer_ignores_the_limit(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin, limit=1)
+
+    change_singer(session, evening, entry, kevin, limit=1)
+
+    assert entry.singer_id == kevin.id
+
+
+def test_change_singer_of_playing_entry_ignores_the_limit(session):
+    evening = make_evening(session)
+    kevin = get_or_create_singer(session, evening, "Kevin")
+    julie = get_or_create_singer(session, evening, "Julie")
+    add_to_queue(session, evening, track_id=make_track(session).id, singer=julie, limit=1)
+    entry = add_to_queue(session, evening, track_id=make_track(session).id, singer=kevin)
+    mark_playing(entry)
+
+    change_singer(session, evening, entry, julie, limit=1)
+
+    assert entry.singer_id == julie.id

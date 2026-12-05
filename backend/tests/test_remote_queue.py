@@ -267,3 +267,66 @@ def test_advance_marks_previous_entry_done_and_frees_the_limit(evening, make_tra
 
     queue_ids = {entry["id"] for entry in evening.get(QUEUE_URL).json()}
     assert first["id"] not in queue_ids
+
+
+def test_current_is_none_until_a_song_plays(evening, make_track):
+    assert evening.get(f"{QUEUE_URL}/current").json() is None
+    entry = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    evening.post(f"{QUEUE_URL}/advance")
+
+    current = evening.get(f"{QUEUE_URL}/current").json()
+    assert current["id"] == entry["id"]
+    assert current["status"] == "playing"
+    assert current["singer_name"] == "Kevin"
+
+
+def test_current_requires_open_evening_and_remote_role(client):
+    assert client.get(f"{QUEUE_URL}/current").status_code == 401
+    client.post("/api/remote/login", json={"password": REMOTE_PASSWORD})
+    assert client.get(f"{QUEUE_URL}/current").status_code == 404
+
+
+def test_change_singer_reuses_existing_name_or_creates_one(evening, make_track):
+    kevin = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    julie = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Julie"}
+    ).json()
+
+    response = evening.put(f"{QUEUE_URL}/{kevin['id']}/singer", json={"singer_name": " Julie "})
+    assert response.status_code == 200
+    assert response.json()["singer_id"] == julie["singer_id"]
+    assert response.json()["singer_name"] == "Julie"
+
+    renamed = evening.put(
+        f"{QUEUE_URL}/{kevin['id']}/singer", json={"singer_name": "Sophie"}
+    ).json()
+    assert renamed["singer_name"] == "Sophie"
+    names = [singer["name"] for singer in evening.get(SINGERS_URL).json()]
+    assert "Sophie" in names
+
+
+def test_change_singer_rejects_over_the_limit(evening, make_track):
+    for _ in range(3):
+        evening.post(QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Julie"})
+    entry = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+
+    response = evening.put(f"{QUEUE_URL}/{entry['id']}/singer", json={"singer_name": "Julie"})
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Ce chanteur a déjà 3 chansons en attente"
+    assert evening.get(QUEUE_URL).json()[-1]["singer_name"] == "Kevin"
+
+
+def test_change_singer_validates_input(evening, make_track):
+    entry = evening.post(
+        QUEUE_URL, json={"track_id": make_track().id, "singer_name": "Kevin"}
+    ).json()
+    empty = evening.put(f"{QUEUE_URL}/{entry['id']}/singer", json={"singer_name": ""})
+    assert empty.status_code == 422
+    unknown = evening.put(f"{QUEUE_URL}/9999/singer", json={"singer_name": "Julie"})
+    assert unknown.status_code == 404
