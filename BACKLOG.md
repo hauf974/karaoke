@@ -44,7 +44,7 @@ Recette lancée par `./e2e/run.sh`. Cause et choix techniques : `docs/DECISIONS.
 ### Sprint 3 : télécommande, coquille et onglet Recherche
 
 - **3.1 Coquille.** Page unique en `100dvh`, sans défilement de la page, barre d'onglets en bas (loupe, triangle, roue crantée), défilement interne par onglet, état conservé entre onglets, saisie à 16 px minimum.
-- **3.2 Onglet Recherche.** Les plus chantées par défaut, lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ».
+- **3.2 Onglet Recherche.** Les plus chantées par défaut, lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ». La recherche titre et artiste se relance à chaque lettre tapée (avec un court délai anti-rafale) ; celle dans les paroles ne démarre qu'au bouton, puis se relance elle aussi à chaque lettre tant que la section reste ouverte (validé par Arnaud le 5 décembre 2026).
   - Acceptation : Playwright en 360x640 et 390x844, aucune barre de défilement de page, barre d'onglets toujours visible, ordre des résultats vérifié.
 
 ### Sprint 4 : onglets Lecture et Options
