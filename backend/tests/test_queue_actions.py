@@ -88,6 +88,35 @@ def test_auto_sort_unpins_everything_and_undo_restores(evening, make_track):
     assert [entry["id"] for entry in undone.json()] == [second["id"], first["id"]]
 
 
+def test_undo_keeps_pins_set_after_the_sort(evening, make_track):
+    first = add(evening, make_track, "Kevin")
+    second = add(evening, make_track, "Julie")
+    evening.put(f"{QUEUE_URL}/{second['id']}/position", json={"position": 0})
+    previous_pins = evening.post(f"{QUEUE_URL}/auto-sort").json()["previous_pins"]
+    # Après le tri, l'animateur épingle la seconde en 1 : l'annulation n'y touche pas.
+    evening.put(f"{QUEUE_URL}/{second['id']}/position", json={"position": 1})
+
+    undone = evening.post(f"{QUEUE_URL}/auto-sort/undo", json={"pins": previous_pins}).json()
+
+    assert [(entry["id"], entry["pinned"]) for entry in undone] == [
+        (first["id"], False),
+        (second["id"], True),
+    ]
+
+
+def test_wait_checks_expected_entry_id(evening, make_track):
+    first = add(evening, make_track, "Kevin")
+    second = add(evening, make_track, "Julie")
+    evening.post(f"{QUEUE_URL}/advance")
+
+    stale = evening.post(f"{QUEUE_URL}/wait", json={"expected_entry_id": second["id"]})
+    assert stale.status_code == 409
+    assert evening.get("/api/playback").json()["track_id"] == first["track_id"]
+
+    response = evening.post(f"{QUEUE_URL}/wait", json={"expected_entry_id": first["id"]})
+    assert response.json()["queue_entry_id"] == second["id"]
+
+
 def test_undo_ignores_entries_that_left_the_queue(evening, make_track):
     first = add(evening, make_track, "Kevin")
     second = add(evening, make_track, "Julie")
