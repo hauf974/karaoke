@@ -6,6 +6,7 @@ from .agents import LocalAgent
 from .announcements import Announcement
 from .base import Base
 from .evening import Evening, EveningStatus, QueueEntry, QueueStatus, Singer
+from .history import SongPlay
 from .imports import ImportChannel, ImportJob, ImportStatus
 from .settings import KeyValue
 from .tracks import Track, TrackSource, TrackStatus
@@ -23,6 +24,7 @@ __all__ = [
     "QueueEntry",
     "QueueStatus",
     "Singer",
+    "SongPlay",
     "Track",
     "TrackSource",
     "TrackStatus",

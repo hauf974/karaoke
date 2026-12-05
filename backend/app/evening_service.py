@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from .history import record_play
 from .models import Evening, EveningStatus, QueueEntry, QueueStatus, Track
 from .models.base import utcnow
 from .playback import LoadCommand, PauseCommand, PlaybackHub, PlayCommand, StopCommand
@@ -148,6 +149,7 @@ async def advance_evening(
     next_entry = pick_next(session, evening)
     if next_entry is not None:
         mark_playing(next_entry)
+        record_play(session, next_entry)
     evening.stop_after_current = False
     session.commit()
 
