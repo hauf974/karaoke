@@ -8,17 +8,25 @@ TIER_TITLE = 1  # tous les mots dans le titre
 TIER_ARTIST = 2  # tous les mots dans l'artiste
 
 
+def _starts_a_word(term: str, folded: str) -> bool:
+    return any(word.startswith(term) for word in folded.split())
+
+
 def match_tier(terms: list[str], artist_folded: str, title_folded: str) -> int | None:
     """Rang de pertinence d'une piste pour des mots déjà repliés, ou None si un
 
-    mot n'apparaît ni dans le titre ni dans l'artiste. Sans mot, toutes les
-    pistes sont au même rang.
+    mot ne commence aucun mot du titre ni de l'artiste. Le rang « partagé »
+    exige un mot propre au titre et un mot propre à l'artiste : sinon « la vie
+    en rose » placerait une reprise de Lady Gaga (« la » commence « lady »)
+    devant l'originale. Sans mot, toutes les pistes sont au même rang.
     """
-    in_title = [term in title_folded for term in terms]
-    in_artist = [term in artist_folded for term in terms]
+    in_title = [_starts_a_word(term, title_folded) for term in terms]
+    in_artist = [_starts_a_word(term, artist_folded) for term in terms]
     if not all(title or artist for title, artist in zip(in_title, in_artist)):
         return None
-    if not terms or (any(in_title) and any(in_artist)):
+    title_only = any(title and not artist for title, artist in zip(in_title, in_artist))
+    artist_only = any(artist and not title for title, artist in zip(in_title, in_artist))
+    if not terms or (title_only and artist_only):
         return TIER_SPLIT
     return TIER_TITLE if all(in_title) else TIER_ARTIST
 

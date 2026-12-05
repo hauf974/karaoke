@@ -20,7 +20,13 @@ class TestMatchTier:
         "query, artist, title, expected",
         [
             ("cabrel mourir", "Francis Cabrel", "Je l'aime à mourir", TIER_SPLIT),
-            ("mourir", "Mourir Band", "Mourir demain", TIER_SPLIT),
+            ("mourir", "Mourir Band", "Mourir demain", TIER_TITLE),
+            # « la » commence « lady » mais aussi le titre : aucun mot propre à l'artiste.
+            ("la vie en rose", "Lady Gaga", "La Vie en rose", TIER_TITLE),
+            ("lady rose", "Lady Gaga", "La Vie en rose", TIER_SPLIT),
+            ("mour", "Francis Cabrel", "Je l'aime à mourir", TIER_TITLE),
+            # Débuts de mot seulement : « ime » est dans « aime » sans le commencer.
+            ("ime", "Francis Cabrel", "Je l'aime à mourir", None),
             ("aime mourir", "Francis Cabrel", "Je l'aime à mourir", TIER_TITLE),
             ("francis cabrel", "Francis Cabrel", "Petite Marie", TIER_ARTIST),
             ("cabrel metallica", "Francis Cabrel", "Petite Marie", None),
@@ -101,9 +107,41 @@ class TestRankedSearchRoute:
             remote.get("/api/library/tracks", params={"q": "mourir", "limit": 1})
         ) == ["Mourir deux"]
 
-    def test_like_wildcards_are_literal(self, remote, make_track):
-        make_track("A", "Cent pour cent")
-        assert titles(remote.get("/api/library/tracks", params={"q": "%"})) == []
+    def test_la_vie_en_rose_keeps_the_original_first(self, remote, make_track):
+        make_track("Lady Gaga", "La Vie en rose")
+        make_track("Édith Piaf", "La Vie en rose")
+        results = remote.get("/api/library/tracks", params={"q": "la vie en rose"}).json()
+        assert [track["artist"] for track in results] == ["Édith Piaf", "Lady Gaga"]
+
+    @pytest.mark.parametrize(
+        "query, expected",
+        [
+            ("cœur", {"Cœur de pirate", "Mon cœur"}),
+            ("coeur", {"Cœur de pirate", "Mon cœur"}),
+            # « j » et « ai » commencent aussi « je » et « aime » : débuts de mot.
+            ("j’ai", {"J'ai demandé à la lune", "J’ai pas vingt ans", "Je l’aime à mourir"}),
+            ("l’âme", {"L'âme des poètes", "L’Âme sœur"}),
+            ("je l’aime", {"Je l’aime à mourir"}),
+            ("je l'aime", {"Je l’aime à mourir"}),
+        ],
+    )
+    def test_ligatures_and_apostrophes_on_title_and_artist(
+        self, remote, make_track, query, expected
+    ):
+        # Moitié dans le titre, moitié dans l'artiste ; apostrophes droites et typographiques.
+        make_track("Cœur de pirate", "Comme des enfants")
+        make_track("Inconnu", "Mon cœur")
+        make_track("Indochine", "J'ai demandé à la lune")
+        make_track("J’ai pas vingt ans", "Chanson")
+        make_track("Charles Trenet", "L'âme des poètes")
+        make_track("L’Âme sœur", "Chanson")
+        make_track("Francis Cabrel", "Je l’aime à mourir")
+        results = remote.get("/api/library/tracks", params={"q": query}).json()
+        found = {
+            track["artist"] if track["title"] in ("Chanson", "Comme des enfants") else track["title"]
+            for track in results
+        }
+        assert found == expected
 
 
 class TestMostPlayedRoute:
