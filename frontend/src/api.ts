@@ -242,19 +242,31 @@ export interface NextUp {
   singer_name: string;
 }
 
-async function throwForErrorResponse(response: Response): Promise<never> {
-  const text = await response.text();
-  // Les routes client (jalon 5) renvoient {"detail": {"code": "...", ...}}
-  // plutôt qu'un texte brut, pour que le front choisisse le message exact du
-  // cahier des charges sans dépendre du texte d'une exception serveur.
-  let detail: ApiErrorDetail | undefined;
+/** Lit le corps d'une réponse en erreur de FastAPI. Les routes client
+ * (jalon 5) renvoient {"detail": {"code": "...", ...}}, pour que le front
+ * choisisse le message exact du cahier des charges ; les autres renvoient
+ * {"detail": "texte"}, affiché tel quel plutôt que le JSON brut. */
+export function parseErrorBody(
+  text: string,
+  fallback: string,
+): { message: string; detail?: ApiErrorDetail } {
   try {
-    const parsed = JSON.parse(text) as { detail?: ApiErrorDetail };
-    detail = parsed.detail && typeof parsed.detail === "object" ? parsed.detail : undefined;
+    const parsed = JSON.parse(text) as { detail?: unknown };
+    if (typeof parsed.detail === "string") {
+      return { message: parsed.detail };
+    }
+    if (parsed.detail && typeof parsed.detail === "object") {
+      return { message: text, detail: parsed.detail as ApiErrorDetail };
+    }
   } catch {
-    detail = undefined;
+    // Corps non JSON (page d'erreur d'un mandataire) : texte brut.
   }
-  throw new ApiError(response.status, text || response.statusText, detail);
+  return { message: text || fallback };
+}
+
+async function throwForErrorResponse(response: Response): Promise<never> {
+  const { message, detail } = parseErrorBody(await response.text(), response.statusText);
+  throw new ApiError(response.status, message, detail);
 }
 
 async function request<T>(
@@ -382,6 +394,16 @@ export const api = {
   searchTracks(query: string): Promise<TrackSummary[]> {
     const params = new URLSearchParams({ q: query, limit: "20" });
     return request<TrackSummary[]>("GET", `/api/library/tracks?${params.toString()}`);
+  },
+  mostPlayed(): Promise<TrackSummary[]> {
+    return request<TrackSummary[]>("GET", "/api/library/most-played?limit=20");
+  },
+  searchLyrics(query: string): Promise<TrackSummary[]> {
+    const params = new URLSearchParams({ q: query, limit: "20" });
+    return request<TrackSummary[]>("GET", `/api/library/lyrics-search?${params.toString()}`);
+  },
+  createRemoteRequest(artist: string, title: string): Promise<ClientRequest> {
+    return request<ClientRequest>("POST", "/api/remote/requests", { artist, title });
   },
   setLyricsOffset(trackId: number, offsetMs: number): Promise<TrackSummary> {
     return request<TrackSummary>("PUT", `/api/library/tracks/${trackId}/lyrics-offset`, {
