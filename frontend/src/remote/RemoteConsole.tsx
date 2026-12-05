@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { EveningState, QueueEntry, TrackSummary, api } from "../api";
 import { EveningPanel } from "../components/EveningPanel";
 import { PlaybackControls } from "../components/PlaybackControls";
@@ -27,7 +27,8 @@ export function RemoteConsole({ onLogout, loggingOut }: Props) {
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [advancing, setAdvancing] = useState(false);
 
-  useEffect(() => addRootClass(document.documentElement, REMOTE_ROOT_CLASS), []);
+  // Avant le premier affichage : pas d'image intermédiaire centrée par body.
+  useLayoutEffect(() => addRootClass(document.documentElement, REMOTE_ROOT_CLASS), []);
 
   // Reconstruit le titre en cours à partir de l'état partagé, pas d'une
   // sélection locale : il reste correct après un rechargement de la page ou
