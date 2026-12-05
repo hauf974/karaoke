@@ -451,10 +451,14 @@ body.screen-mode {
   cursor: pointer;
 }
 
+/* « Connexion perdue » : position fixe, centrée juste sous le bandeau
+   d'annonces (environ 3 rem de haut), indépendante du flux de `.screen`. */
 .screen-banner {
-  position: relative;
-  z-index: 1;
-  margin-top: 1rem;
+  position: fixed;
+  top: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
   padding: 0.4rem 1.2rem;
   border-radius: 999px;
   background: #d63031;
