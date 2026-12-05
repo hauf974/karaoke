@@ -15,7 +15,7 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 ## Sprint en cours
 
-**Sprint 2** (backend de la mémoire, de la recherche et de la file).
+**Sprint 3** (télécommande, coquille et onglet Recherche).
 
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
@@ -32,7 +32,10 @@ Recette lancée par `./e2e/run.sh`. Cause et choix techniques : `docs/DECISIONS.
 - **1.2 Paroles jamais coupées.** Diagnostic de la cause, puis placement du bloc vers 40 % de la hauteur, police bornée selon la hauteur, retour à la ligne et réduction des lignes longues, aucune superposition avec le bandeau du haut ni le QR code (cahier, section 7).
   - Acceptation : scénario Playwright en 1920x1080, 1366x768, 1280x720 et 1024x768, avec des lignes très longues : chaque ligne est entièrement dans la fenêtre et hors des zones du bandeau et du QR code.
 
-### Sprint 2 : backend de la mémoire, de la recherche et de la file
+### Sprint 2 : backend de la mémoire, de la recherche et de la file (terminé)
+
+Contrats des nouvelles routes et choix techniques : `docs/DECISIONS.md`, section « Sprint 2 ».
+
 
 - **2.1 Mémoire des soirées.** Historique des chansons lancées (soirée, horodatage, piste, prénom), conservé entre soirées ; une relance depuis le début ne compte pas. Compteur de passages par piste dérivé de cet historique.
 - **2.2 Tags.** Relation plusieurs à plusieurs entre pistes et tags, affectation possible par script. Pas d'interface.
@@ -44,7 +47,7 @@ Recette lancée par `./e2e/run.sh`. Cause et choix techniques : `docs/DECISIONS.
 ### Sprint 3 : télécommande, coquille et onglet Recherche
 
 - **3.1 Coquille.** Page unique en `100dvh`, sans défilement de la page, barre d'onglets en bas (loupe, triangle, roue crantée), défilement interne par onglet, état conservé entre onglets, saisie à 16 px minimum.
-- **3.2 Onglet Recherche.** Les plus chantées par défaut, lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ». La recherche titre et artiste se relance à chaque lettre tapée (avec un court délai anti-rafale) ; celle dans les paroles ne démarre qu'au bouton, puis se relance elle aussi à chaque lettre tant que la section reste ouverte (validé par Arnaud le 5 décembre 2026).
+- **3.2 Onglet Recherche.** Les plus chantées par défaut (route `most-played`, jamais `tracks?q=` à vide ; prévoir le cas d'une liste vide tant que rien n'a été chanté), lignes sur deux lignes, feuille d'ajout (chanteur et « Ajouter »), feuille de demande d'ajout (Artiste, Titre, Envoyer), bouton « Élargir la recherche aux paroles » et section « Dans les paroles ». La recherche titre et artiste se relance à chaque lettre tapée (avec un court délai anti-rafale) ; celle dans les paroles ne démarre qu'au bouton, puis se relance elle aussi à chaque lettre tant que la section reste ouverte (validé par Arnaud le 5 décembre 2026).
   - Acceptation : Playwright en 360x640 et 390x844, aucune barre de défilement de page, barre d'onglets toujours visible, ordre des résultats vérifié.
 
 ### Sprint 4 : onglets Lecture et Options
@@ -60,6 +63,8 @@ Recette lancée par `./e2e/run.sh`. Cause et choix techniques : `docs/DECISIONS.
 Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvés deviennent des éléments de backlog prioritaires.
 
 ## Plus tard (non planifié)
+
+- Dette technique : deux entrées épinglées à la même position ont un ordre indéterminé entre elles (modèle d'épinglage hérité du jalon 4).
 
 - Mode autonome : vérifications de la partie C de la checklist, puis ergonomie de `/join`.
 - Refonte de la page d'administration et paramétrage des bandeaux.
