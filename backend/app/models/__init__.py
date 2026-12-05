@@ -9,6 +9,7 @@ from .evening import Evening, EveningStatus, QueueEntry, QueueStatus, Singer
 from .history import SongPlay
 from .imports import ImportChannel, ImportJob, ImportStatus
 from .settings import KeyValue
+from .tags import Tag, track_tags
 from .tracks import Track, TrackSource, TrackStatus
 
 __all__ = [
@@ -25,7 +26,9 @@ __all__ = [
     "QueueStatus",
     "Singer",
     "SongPlay",
+    "Tag",
     "Track",
     "TrackSource",
     "TrackStatus",
+    "track_tags",
 ]
