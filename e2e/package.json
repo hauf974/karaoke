@@ -1,0 +1,12 @@
+{
+  "name": "karaoke-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Recette visuelle Playwright, lancée dans un conteneur par e2e/run.sh.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

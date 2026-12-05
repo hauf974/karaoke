@@ -451,10 +451,14 @@ body.screen-mode {
   cursor: pointer;
 }
 
+/* « Connexion perdue » : position fixe, centrée juste sous le bandeau
+   d'annonces (environ 3 rem de haut), indépendante du flux de `.screen`. */
 .screen-banner {
-  position: relative;
-  z-index: 1;
-  margin-top: 1rem;
+  position: fixed;
+  top: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
   padding: 0.4rem 1.2rem;
   border-radius: 999px;
   background: #d63031;
@@ -514,10 +518,9 @@ body.screen-mode {
   }
 }
 
-/* QR code du mode autonome (section 4, section 7) : en bas à gauche, sans
-   gêner les paroles (le `padding-bottom` de `.lyrics` laisse déjà la marge
-   nécessaire). Carte blanche pour garantir le contraste quel que soit le fond
-   animé derrière. */
+/* QR code du mode autonome (section 4, section 7) : en bas à gauche, sous le
+   bloc de paroles centré vers 40 % de la hauteur. Carte blanche pour garantir
+   le contraste quel que soit le fond animé derrière. */
 .screen-qr {
   position: fixed;
   left: 1.5rem;
@@ -553,58 +556,62 @@ body.screen-mode {
   margin: 0;
 }
 
+/* Paroles (section 7) : bloc centré vers 40 % de la hauteur, hors du flux de
+   `.screen`, pour ne dépendre ni du bandeau du haut ni du QR code du bas.
+   Les tailles suivent la hauteur de l'écran (bornées par `clamp()`) et sont
+   réduites pour les lignes longues par `--scale` (frontend/src/lyrics/scale.ts,
+   qui suppose ces deux tailles et cette largeur) : la hauteur du bloc reste
+   bornée, sans que le texte ne soit jamais tronqué. */
 .lyrics {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  width: min(1100px, 92vw);
-  padding: 2rem 0 4rem;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 90vw;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 1.5vh;
   text-align: center;
 }
 
+/* Ni `overflow: hidden` ni `white-space: nowrap` : retour à la ligne équilibré,
+   coupure d'un mot plus large que l'écran plutôt que débordement, et le
+   contour des lettres (qui dépasse de la boîte de ligne sous les jambages)
+   n'est plus rogné. */
 .lyric {
-  display: grid;
-  justify-items: center;
   width: 100%;
   margin: 0;
+  font-size: calc(var(--lyric-size) * var(--scale, 1));
   font-weight: 800;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .lyric--previous,
 .lyric--next {
-  font-size: clamp(1.4rem, 3vw, 2.6rem);
+  --lyric-size: clamp(1.25rem, 4.2vh, 3rem);
   opacity: 0.45;
 }
 
 .lyric--current {
-  font-size: clamp(2.4rem, 5.6vw, 5rem);
-}
-
-/* Contour épais façon sous-titres : `paint-order` est indispensable, sinon le
-   contour est peint par-dessus le remplissage et mange l'intérieur des lettres. */
-.lyric--current span {
-  grid-area: 1 / 1;
+  --lyric-size: clamp(1.75rem, 7vh, 5.5rem);
+  color: #ffffff;
+  /* Contour épais façon sous-titres : `paint-order` est indispensable, sinon
+     le contour est peint par-dessus le remplissage et mange l'intérieur des
+     lettres. */
   -webkit-text-stroke: 0.13em #241b3a;
   paint-order: stroke fill;
 }
 
-.lyric__base {
-  color: #ffffff;
-}
-
-/* Remplissage progressif : deux copies superposées, découpées par clip-path,
-   sans aucune transition ni animation CSS (la position peut sauter : pause,
-   changement de vitesse, déplacement, correction de décalage). */
-.lyric__fill {
+/* Remplissage progressif : partie déjà chantée dans le même flux de texte que
+   le reste (frontend/src/lyrics/sung.ts), donc dans l'ordre de lecture même
+   sur plusieurs rangées. Aucune transition CSS : la position peut sauter
+   (pause, changement de vitesse, déplacement, correction de décalage). */
+.lyric__sung {
   color: #ff7e5f;
-  clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0);
 }
 
 /* Interface client (jalon 5) : pensée d'abord pour le mobile (section 7), une

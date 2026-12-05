@@ -176,6 +176,7 @@ def make_demo_bundle(
     artist: str = DEFAULT_ARTIST,
     title: str = DEFAULT_TITLE,
     duration: float = TRACK_DURATION,
+    lyrics_lines: tuple[tuple[float, str], ...] = LYRICS_LINES,
 ) -> Path:
     vocal_path = destination.parent / "vocal.opus"
     instrumental_path = destination.parent / "instrumental.opus"
@@ -185,7 +186,7 @@ def make_demo_bundle(
         destination,
         vocal=vocal_path,
         instrumental=instrumental_path,
-        lyrics=build_lyrics(artist, title),
+        lyrics=build_lyrics(artist, title, lyrics_lines),
         metadata=build_metadata(artist, title, duration),
     )
 

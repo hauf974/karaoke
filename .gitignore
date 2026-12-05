@@ -53,3 +53,7 @@ frontend/public/assets/soundtouch-processor.js
 .idea/
 .vscode/
 .DS_Store
+
+# Recette Playwright : captures, rapports et traces (relus depuis l'hôte,
+# jamais suivis)
+e2e/artifacts/
