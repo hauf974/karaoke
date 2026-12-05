@@ -32,6 +32,7 @@ from .routes import (
     remote_display,
     remote_evening,
     remote_queue,
+    remote_requests,
 )
 from .routes import playback as playback_routes
 
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(remote_display.router)
     api.include_router(remote_evening.router)
     api.include_router(remote_queue.router)
+    api.include_router(remote_requests.router)
     app.mount("/api", api)
 
     _mount_frontend(app, settings.static_dir)

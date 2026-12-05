@@ -15,14 +15,12 @@ from ..models import (
     Evening,
     ImportChannel,
     ImportJob,
-    ImportStatus,
     QueueEntry,
     QueueStatus,
     Singer,
     Track,
     TrackStatus,
 )
-from ..models.tracks import fold
 from ..queue import (
     DuplicateTrackError,
     QueueLimitError,
@@ -31,18 +29,23 @@ from ..queue import (
     get_open_evening,
     register_client_singer,
 )
+from ..song_requests import (
+    OPEN_REQUEST_STATUSES,
+    Name,
+    SongRequestCreate,
+    SongRequestRead,
+    submit_song_request,
+)
 from .admin_settings import SettingsRead, read_settings
 from .library import TrackSummary, search_library
 
 router = APIRouter(prefix="/client", tags=["client"])
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
 
 # Statuts qui comptent encore comme « en attente » pour le client (section 2) :
 # une chanson déjà en train de jouer n'est plus dans sa propre liste.
 _MINE_QUEUE_STATUSES = (QueueStatus.WAITING, QueueStatus.ON_HOLD)
-_OPEN_REQUEST_STATUSES = (ImportStatus.PENDING, ImportStatus.RUNNING)
 
 
 def _ensure_device_id(request: Request) -> str:
@@ -252,72 +255,22 @@ def post_queue(
     return _read_client_entry(session, entry)
 
 
-def _find_duplicate_request(session: Session, *, artist: str, title: str) -> ImportJob | None:
-    """Fusion des demandes en doublon (section 5) : évite de traiter deux fois
-
-    le même artiste et titre, comparés sans accent ni casse.
-    """
-    target_artist = fold(artist)
-    target_title = fold(title)
-    candidates = session.scalars(
-        select(ImportJob).where(ImportJob.status.in_(_OPEN_REQUEST_STATUSES))
-    )
-    for job in candidates:
-        if job.artist and job.title and fold(job.artist) == target_artist and fold(job.title) == target_title:
-            return job
-    return None
-
-
-class RequestCreate(BaseModel):
-    artist: Name
-    title: Name
-
-
-class ClientRequestRead(BaseModel):
-    id: int
-    artist: str | None
-    title: str | None
-
-
 @router.post(
-    "/requests", response_model=ClientRequestRead, status_code=status.HTTP_201_CREATED
+    "/requests", response_model=SongRequestRead, status_code=status.HTTP_201_CREATED
 )
 def post_request(
-    payload: RequestCreate,
+    payload: SongRequestCreate,
     ctx: ClientContext = Depends(require_client),
     session: Session = Depends(get_session),
-) -> ClientRequestRead:
-    existing_track = session.scalars(
-        select(Track).where(
-            Track.artist_folded == fold(payload.artist),
-            Track.title_folded == fold(payload.title),
-        )
-    ).first()
-    if existing_track is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            detail={"code": "track_exists", "track_id": existing_track.id},
-        )
-    duplicate = _find_duplicate_request(session, artist=payload.artist, title=payload.title)
-    if duplicate is not None:
-        return ClientRequestRead(
-            id=duplicate.id, artist=duplicate.artist, title=duplicate.title
-        )
-    job = ImportJob(
-        artist=payload.artist,
-        title=payload.title,
-        status=ImportStatus.PENDING,
-        channel=ImportChannel.CLIENT,
-        requested_by_device_id=ctx.device_id,
+) -> SongRequestRead:
+    return submit_song_request(
+        session, payload, channel=ImportChannel.CLIENT, device_id=ctx.device_id
     )
-    session.add(job)
-    session.commit()
-    return ClientRequestRead(id=job.id, artist=job.artist, title=job.title)
 
 
 class ClientMineRead(BaseModel):
     queue: list[ClientQueueEntryRead]
-    requests: list[ClientRequestRead]
+    requests: list[SongRequestRead]
 
 
 @router.get("/mine", response_model=ClientMineRead)
@@ -339,13 +292,10 @@ def get_mine(
     requests = session.scalars(
         select(ImportJob).where(
             ImportJob.requested_by_device_id == ctx.device_id,
-            ImportJob.status.in_(_OPEN_REQUEST_STATUSES),
+            ImportJob.status.in_(OPEN_REQUEST_STATUSES),
         )
     ).all()
     return ClientMineRead(
         queue=queue,
-        requests=[
-            ClientRequestRead(id=job.id, artist=job.artist, title=job.title)
-            for job in requests
-        ],
+        requests=[SongRequestRead.from_job(job) for job in requests],
     )

@@ -1,39 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { TrackSummary, api } from "../api";
+import { useState } from "react";
+import { TrackSummary } from "../api";
+import { TrackList } from "../search/trackList";
+import { SEARCH_ERROR_MESSAGE, useLiveSearch } from "../search/useLiveSearch";
 
 interface Props {
   onSelect: (track: TrackSummary) => void;
-  // Route de recherche : celle de la télécommande par défaut, celle du client
-  // (sans les pistes « à vérifier ») sur /join (section 5).
-  search?: (query: string) => Promise<TrackSummary[]>;
+  // Plus chantées si la saisie est vide, recherche sinon (`makeTrackListLoader`
+  // sur les routes du client, sans les pistes « à vérifier », section 5).
+  load: (query: string) => Promise<TrackList>;
 }
 
-const DEBOUNCE_MS = 250;
-
-/** Champ de recherche unique sur artiste et titre. Même composant pour la
- * télécommande et l'interface client (section 5 du cahier des charges). */
-export function LibrarySearch({ onSelect, search = api.searchTracks }: Props) {
+/** Champ de recherche de l'interface client (/join). La télécommande a son
+ * propre onglet (`remote/SearchTab.tsx`) : deux composants, une seule logique
+ * de recherche (`useLiveSearch`, `makeTrackListLoader`), décision du product
+ * owner au sprint 3 ; l'ergonomie de /join sera reprise plus tard. */
+export function LibrarySearch({ onSelect, load }: Props) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<TrackSummary[]>([]);
-  const [loading, setLoading] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-
-  useEffect(() => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-    }
-    timer.current = setTimeout(() => {
-      setLoading(true);
-      search(query)
-        .then(setResults)
-        .finally(() => setLoading(false));
-    }, DEBOUNCE_MS);
-    return () => {
-      if (timer.current) {
-        clearTimeout(timer.current);
-      }
-    };
-  }, [query]);
+  const { result, loading, error } = useLiveSearch(query, load);
+  const results = result?.tracks ?? [];
 
   return (
     <div className="library-search">
@@ -47,6 +31,8 @@ export function LibrarySearch({ onSelect, search = api.searchTracks }: Props) {
         />
       </label>
       {loading && <p className="hint">Recherche…</p>}
+      {error && <p className="error">{SEARCH_ERROR_MESSAGE}</p>}
+      {result?.source === "most-played" && <p className="hint">Les plus chantées</p>}
       <ul className="library-search__results">
         {results.map((track) => (
           <li key={track.id}>
@@ -56,7 +42,7 @@ export function LibrarySearch({ onSelect, search = api.searchTracks }: Props) {
             </button>
           </li>
         ))}
-        {!loading && results.length === 0 && <li className="hint">Aucun résultat.</li>}
+        {result && results.length === 0 && <li className="hint">Aucun résultat.</li>}
       </ul>
     </div>
   );

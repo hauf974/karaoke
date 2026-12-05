@@ -25,13 +25,15 @@ body {
   font-size: 1.4rem;
 }
 
-.card label {
+.card label,
+.remote-legacy label {
   display: block;
   margin-top: 1rem;
   font-size: 0.9rem;
 }
 
-.card input {
+.card input,
+.remote-legacy input {
   width: 100%;
   padding: 0.6rem 0.75rem;
   margin-top: 0.3rem;
@@ -43,7 +45,8 @@ body {
   box-sizing: border-box;
 }
 
-.card button {
+.card button,
+.remote-legacy button {
   margin-top: 1.5rem;
   width: 100%;
   padding: 0.75rem;
@@ -55,7 +58,8 @@ body {
   cursor: pointer;
 }
 
-.card button:disabled {
+.card button:disabled,
+.remote-legacy button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
@@ -264,23 +268,6 @@ td.reference {
   background: #d63031;
   color: white;
   font-size: 0.85rem;
-}
-
-.add-to-queue {
-  margin-top: 1rem;
-  padding: 0.75rem;
-  border-radius: 8px;
-  background: #15151f;
-}
-
-.add-to-queue .row {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.add-to-queue .row button {
-  flex: 1;
 }
 
 .queue-section {
@@ -681,4 +668,310 @@ body.screen-mode {
   color: white;
   font-size: 1rem;
   cursor: pointer;
+}
+
+/* Télécommande (sprint 3, section 8) : une page à hauteur d'écran, sans
+   défilement propre ; seul l'onglet actif défile. La classe `remote-locked`
+   est posée sur <html> par la télécommande seule (remote/rootClass.ts). */
+html.remote-locked,
+html.remote-locked body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* `place-items` aussi : les navigateurs récents l'appliquent aux blocs, et
+   le centrage hérité de `body` réduirait la télécommande à sa largeur utile. */
+html.remote-locked body {
+  display: block;
+  place-items: normal;
+  min-height: 0;
+}
+
+.remote-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh; /* repli des navigateurs sans unité dvh */
+  height: 100dvh;
+  /* Pas de zoom au double appui ; le pincement reste possible (accessibilité). */
+  touch-action: manipulation;
+}
+
+/* Aucun champ sous 16 px : en dessous, Safari zoome sur le champ touché. */
+.remote-shell input,
+.remote-shell select,
+.remote-shell textarea {
+  font-size: max(16px, 1rem);
+}
+
+.remote-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.remote-panel {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem 1.5rem;
+  box-sizing: border-box;
+}
+
+.remote-panel--hidden {
+  visibility: hidden;
+}
+
+.remote-legacy > :first-child {
+  margin-top: 0;
+}
+
+.tab-bar {
+  display: flex;
+  flex-shrink: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid #333345;
+  background: #1f1f2e;
+}
+
+.tab-bar__tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.5rem;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: #9a9ab0;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.tab-bar__tab svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.tab-bar__tab[aria-selected="true"] {
+  color: #a29bfe;
+}
+
+.search-tab__field {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  box-sizing: border-box;
+}
+
+.search-tab__heading {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9a9ab0;
+}
+
+.track-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.track-list li + li {
+  border-top: 1px solid #2a2a3c;
+}
+
+.track-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.45rem 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.track-row__title,
+.track-row__artist {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-row__title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.track-row__artist {
+  font-size: 0.85rem;
+  color: #9a9ab0;
+}
+
+.search-tab__more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.secondary-button {
+  min-height: 3rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid #6c5ce7;
+  background: none;
+  color: #c8c3ff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-tab__lyrics {
+  margin-top: 0.5rem;
+}
+
+/* Message bref après un ajout ou une demande, collé au bas de l'onglet. */
+.search-tab__notice {
+  position: sticky;
+  bottom: 0;
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: #2d2a4a;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* Feuille en bas d'écran (remote/Sheet.tsx). En position fixe : elle suit la
+   fenêtre, réduite par le clavier virtuel (`interactive-widget` dans
+   index.html), et non le défilement de l'onglet. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.sheet__panel {
+  position: relative;
+  max-height: 85%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  background: #1f1f2e;
+}
+
+.sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet__header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sheet__close {
+  min-width: 3rem;
+  min-height: 3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.75rem;
+  cursor: pointer;
+}
+
+.sheet__panel label {
+  display: block;
+  margin-top: 0.9rem;
+  font-size: 0.9rem;
+}
+
+.sheet__panel input {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid #333345;
+  background: #10101a;
+  color: inherit;
+  box-sizing: border-box;
+}
+
+.sheet__action {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 1.25rem;
+  border-radius: 10px;
+  border: 0;
+  background: #6c5ce7;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheet__action:disabled {
+  opacity: 0.5;
+}
+
+.add-to-queue__track {
+  display: flex;
+  flex-direction: column;
+  margin: 0.25rem 0 0;
+}
+
+.add-to-queue__track span {
+  color: #9a9ab0;
+}
+
+.singer-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.singer-choice {
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid #333345;
+  background: #15151f;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.singer-choice[aria-pressed="true"] {
+  border-color: #a29bfe;
+  background: #3b3570;
 }
