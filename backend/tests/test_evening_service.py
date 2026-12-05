@@ -21,7 +21,7 @@ from app.evening_service import (
 from app.models import EveningStatus, QueueStatus, Track, TrackSource, TrackStatus
 from app.models.base import utcnow
 from app.playback import PlaybackHub
-from app.queue import add_to_queue, get_or_create_singer, mark_playing
+from app.queue import add_to_queue, get_or_create_singer, mark_playing, ordered_queue
 
 
 @pytest.fixture
@@ -109,6 +109,28 @@ def test_recover_interrupted_songs_requeues_playing_entry(session):
     session.refresh(entry)
     assert entry.status is QueueStatus.WAITING
     assert entry.manual_position == 0
+
+
+def test_recover_after_wait_keeps_a_single_head(session):
+    """« Attendre » épingle l'ancienne chanson en 0 ; un redémarrage pendant la
+
+    suivante la met en tête à son tour, et décale la première au lieu de créer
+    deux entrées épinglées en 0.
+    """
+    hub = PlaybackHub(lambda: nullcontext(session))
+    evening = open_evening(session)
+    singer = get_or_create_singer(session, evening, "Kevin")
+    waited, interrupted = (
+        add_to_queue(session, evening, track_id=make_track(session).id, singer=singer)
+        for _ in range(2)
+    )
+    mark_playing(waited)
+    asyncio.run(wait_current(session, evening, hub))
+
+    recover_interrupted_songs(session)
+
+    assert (interrupted.manual_position, waited.manual_position) == (0, 1)
+    assert ordered_queue(session, evening) == [interrupted, waited]
 
 
 def test_estimate_queue_end_sums_durations_and_gaps(session):

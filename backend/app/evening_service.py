@@ -79,10 +79,13 @@ def recover_interrupted_songs(session: Session) -> int:
                 QueueEntry.evening_id == evening.id, QueueEntry.status == QueueStatus.PLAYING
             )
         ).all()
-        for position, entry in enumerate(playing):
+        # À l'envers : la première entrée interrompue finit en tête. `pin_first`
+        # décale les autres épinglages, dont celui d'une chanson mise de côté
+        # par « Attendre », plutôt que de créer deux entrées épinglées en 0.
+        for entry in reversed(playing):
             entry.status = QueueStatus.WAITING
-            entry.manual_position = position
             entry.waiting_since = utcnow()
+            pin_first(ordered_queue(session, evening), entry)
             recovered += 1
     if recovered:
         session.commit()
