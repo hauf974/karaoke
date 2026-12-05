@@ -170,3 +170,14 @@ def test_upload_renvoie_la_piste_sur_succes(tmp_path):
     finally:
         server.shutdown()
         thread.join()
+
+
+@requires_ffmpeg
+def test_make_demo_bundle_accepte_des_paroles_choisies(tmp_path):
+    destination = tmp_path / "bundle.zip"
+    demo.make_demo_bundle(destination, duration=2.0, lyrics_lines=((0.5, "Une seule ligne"),))
+
+    with zipfile.ZipFile(destination) as archive:
+        lyrics = archive.read("lyrics.lrc").decode()
+    assert "[00:00.50]Une seule ligne" in lyrics
+    assert "Do ré mi fa sol" not in lyrics
