@@ -27,8 +27,8 @@ class QueueLimitError(Exception):
     """Le chanteur a déjà atteint sa limite de chansons en attente."""
 
 
-class UnknownEntryError(Exception):
-    """L'entrée n'est plus dans la file (retirée ou passée entre-temps)."""
+class QueueChangedError(Exception):
+    """La file a changé depuis l'affichage sur lequel porte la demande."""
 
 
 def get_open_evening(session: Session) -> Evening | None:
@@ -269,23 +269,28 @@ Pins = list[tuple[int, int]]
 
 
 def apply_order(
-    entries: list[QueueEntry], pins: Pins, song_counts: dict[int, int]
+    entries: list[QueueEntry],
+    expected_ids: list[int],
+    pins: Pins,
+    song_counts: dict[int, int],
 ) -> list[QueueEntry]:
     """Réordonnancement manuel de la file (glisser-déposer, section 3).
 
-    Pose les épinglages demandés, puis renormalise : chaque entrée épinglée
-    est réépinglée à son rang dans l'ordre obtenu. Sans cette étape, un
-    épinglage périmé (rang devenu trop grand après des chansons passées,
-    ou décalé par `pin_first` et `end_position`) ne correspondrait plus au
-    rang affiché, et un déplacement suivant donnerait un autre ordre que
-    celui que voit l'animateur. Les entrées non épinglées le restent.
+    `entries` est la file actuelle, dans son ordre ; `expected_ids` celle que
+    voyait l'animateur au moment du dépôt. Si elles diffèrent (chanson passée
+    en lecture, « Attendre », ajout ou retrait depuis un autre appareil), les
+    rangs demandés ne veulent plus rien dire : `QueueChangedError`, rien
+    n'est modifié. Sinon, pose les épinglages demandés, puis renormalise :
+    chaque entrée épinglée est réépinglée à son rang dans l'ordre obtenu.
+    Sans cette étape, un épinglage périmé (rang devenu trop grand après des
+    chansons passées, ou décalé par `pin_first` et `end_position`) ne
+    correspondrait plus au rang affiché. Les entrées non épinglées le restent.
     """
+    if [entry.id for entry in entries] != expected_ids:
+        raise QueueChangedError()
     by_id = {entry.id: entry for entry in entries}
     for entry_id, position in pins:
-        entry = by_id.get(entry_id)
-        if entry is None:
-            raise UnknownEntryError()
-        pin(entry, position)
+        pin(by_id[entry_id], position)
     order = build_order(entries, song_counts)
     for index, entry in enumerate(order):
         if entry.manual_position is not None:

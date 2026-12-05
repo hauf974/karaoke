@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ from ..song_requests import Name
 from ..queue import (
     DuplicateTrackError,
     QueueLimitError,
-    UnknownEntryError,
+    QueueChangedError,
     add_to_queue,
     apply_order,
     change_singer,
@@ -27,7 +27,6 @@ from ..queue import (
     hold,
     ordered_queue,
     pick_next,
-    pin,
     postpone,
     remove,
     restore_pins,
@@ -250,21 +249,6 @@ def post_report(entry_id: int, session: Session = Depends(get_session)) -> None:
     session.commit()
 
 
-class PositionPayload(BaseModel):
-    position: int = Field(ge=0)
-
-
-@router.put("/queue/{entry_id}/position", response_model=QueueEntryRead)
-def put_position(
-    entry_id: int, payload: PositionPayload, session: Session = Depends(get_session)
-) -> QueueEntryRead:
-    evening = require_open_evening(session)
-    entry = _get_entry(session, evening.id, entry_id)
-    pin(entry, payload.position)
-    session.commit()
-    return _read(session, entry)
-
-
 class AdvanceResult(BaseModel):
     track_id: int | None
     queue_entry_id: int | None
@@ -386,24 +370,42 @@ def post_undo_auto_sort(
 
 
 class OrderPayload(BaseModel):
-    # Épinglages voulus après un glisser-déposer : l'entrée déplacée et les
-    # entrées déjà épinglées, à leur rang affiché.
+    # File telle que l'animateur la voyait au moment du dépôt, dans l'ordre.
+    expected_ids: list[int]
+    # Épinglages voulus : l'entrée déplacée et les entrées déjà épinglées,
+    # à leur rang affiché.
     pins: list[PinRead]
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "OrderPayload":
+        entry_ids = [pin.entry_id for pin in self.pins]
+        positions = [pin.position for pin in self.pins]
+        if len(set(self.expected_ids)) != len(self.expected_ids):
+            raise ValueError("identifiant en double dans expected_ids")
+        if len(set(entry_ids)) != len(entry_ids) or len(set(positions)) != len(positions):
+            raise ValueError("identifiant ou rang en double dans pins")
+        if not set(entry_ids) <= set(self.expected_ids) or any(
+            position >= len(self.expected_ids) for position in positions
+        ):
+            raise ValueError("épinglage hors de la file affichée")
+        return self
 
 
 @router.put("/queue/order", response_model=list[QueueEntryRead])
 def put_order(
     payload: OrderPayload, session: Session = Depends(get_session)
 ) -> list[QueueEntryRead]:
-    """Réordonnancement atomique : tous les épinglages dans une transaction."""
+    """Réordonnancement atomique : tous les épinglages dans une transaction,
+    refusé (409) si la file a changé depuis l'affichage."""
     evening = require_open_evening(session)
     try:
         order = apply_order(
             ordered_queue(session, evening),
+            payload.expected_ids,
             [(pin.entry_id, pin.position) for pin in payload.pins],
             songs_sung_counts(session, evening),
         )
-    except UnknownEntryError:
+    except QueueChangedError:
         session.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="La file a changé entre-temps"

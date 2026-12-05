@@ -8,7 +8,7 @@ from app.models.base import utcnow
 from app.queue import (
     DuplicateTrackError,
     QueueLimitError,
-    UnknownEntryError,
+    QueueChangedError,
     add_to_queue,
     apply_order,
     build_order,
@@ -439,7 +439,8 @@ def test_apply_order_renormalizes_stale_pins(session):
     for entry, position in zip(entries, (2, 3, 4)):
         entry.manual_position = position
 
-    order = apply_order(entries, [(c.id, 0), (e.id, 1), (d.id, 2)], {})
+    ids = [entry.id for entry in entries]
+    order = apply_order(entries, ids, [(c.id, 0), (e.id, 1), (d.id, 2)], {})
 
     assert order == [c, e, d]
     assert [entry.manual_position for entry in order] == [0, 1, 2]
@@ -458,12 +459,24 @@ def test_apply_order_pins_shift_floating_entries_and_renumber(session):
     )
     c.manual_position = 7  # rang trop grand : affichée en dernier
 
-    order = apply_order([a, b, c], [(a.id, 1)], {})
+    order = apply_order([a, b, c], [a.id, b.id, c.id], [(a.id, 1)], {})
 
     assert order == [b, a, c]
     assert (a.manual_position, b.manual_position, c.manual_position) == (1, None, 2)
 
 
-def test_apply_order_rejects_unknown_entry(session):
-    with pytest.raises(UnknownEntryError):
-        apply_order([], [(42, 0)], {})
+def test_apply_order_refuses_a_queue_that_changed(session):
+    evening = make_evening(session)
+    a, b = (
+        add_to_queue(
+            session,
+            evening,
+            track_id=make_track(session).id,
+            singer=get_or_create_singer(session, evening, name),
+        )
+        for name in "AB"
+    )
+    for expected in ([a.id], [b.id, a.id], [a.id, b.id, 42]):
+        with pytest.raises(QueueChangedError):
+            apply_order([a, b], expected, [(b.id, 0)], {})
+    assert (a.manual_position, b.manual_position) == (None, None)

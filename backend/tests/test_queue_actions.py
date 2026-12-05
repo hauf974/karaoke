@@ -24,6 +24,18 @@ def queue_ids(client) -> list[int]:
     return [entry["id"] for entry in client.get(QUEUE_URL).json()]
 
 
+def pin_at(client, entry_id: int, position: int) -> None:
+    """Déplacement manuel, comme un glisser-déposer de la télécommande."""
+    response = client.put(
+        f"{QUEUE_URL}/order",
+        json={
+            "expected_ids": queue_ids(client),
+            "pins": [{"entry_id": entry_id, "position": position}],
+        },
+    )
+    assert response.status_code == 200
+
+
 def test_wait_requires_a_current_and_a_next_song(evening, make_track):
     assert evening.post(f"{QUEUE_URL}/wait").status_code == 409
     add(evening, make_track, "Kevin")
@@ -74,7 +86,7 @@ def test_new_song_resets_vocal_volume(evening, make_track):
 def test_auto_sort_unpins_everything_and_undo_restores(evening, make_track):
     first = add(evening, make_track, "Kevin")
     second = add(evening, make_track, "Julie")
-    evening.put(f"{QUEUE_URL}/{second['id']}/position", json={"position": 0})
+    pin_at(evening, second["id"], 0)
     assert queue_ids(evening) == [second["id"], first["id"]]
 
     sorted_ = evening.post(f"{QUEUE_URL}/auto-sort").json()
@@ -91,10 +103,10 @@ def test_auto_sort_unpins_everything_and_undo_restores(evening, make_track):
 def test_undo_keeps_pins_set_after_the_sort(evening, make_track):
     first = add(evening, make_track, "Kevin")
     second = add(evening, make_track, "Julie")
-    evening.put(f"{QUEUE_URL}/{second['id']}/position", json={"position": 0})
+    pin_at(evening, second["id"], 0)
     previous_pins = evening.post(f"{QUEUE_URL}/auto-sort").json()["previous_pins"]
     # Après le tri, l'animateur épingle la seconde en 1 : l'annulation n'y touche pas.
-    evening.put(f"{QUEUE_URL}/{second['id']}/position", json={"position": 1})
+    pin_at(evening, second["id"], 1)
 
     undone = evening.post(f"{QUEUE_URL}/auto-sort/undo", json={"pins": previous_pins}).json()
 

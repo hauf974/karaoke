@@ -60,7 +60,12 @@ def test_full_evening_scenario(client, make_track):
     # place automatique une fois l'épingle retirée par « Trier
     # automatiquement ». Le tri ne réévalue que
     # cette entrée, jamais le reste de la file.
-    evening.put(f"{QUEUE_URL}/{dana['id']}/position", json={"position": 0})
+    displayed = [entry["id"] for entry in evening.get(QUEUE_URL).json()]
+    moved = evening.put(
+        f"{QUEUE_URL}/order",
+        json={"expected_ids": displayed, "pins": [{"entry_id": dana["id"], "position": 0}]},
+    )
+    assert moved.status_code == 200
     assert _queue_singers(evening) == ["Dana", "Kevin", "Julie", "Marc"]
     evening.post(f"{QUEUE_URL}/auto-sort")
     assert _queue_singers(evening) == ["Kevin", "Julie", "Marc", "Dana"]
