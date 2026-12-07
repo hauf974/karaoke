@@ -21,6 +21,15 @@ Abandonné : mesure des temps d'import par étape. L'import est fait sur le PC C
 - [ ] Une ligne en cours sur deux ou trois rangées se colore rangée par rangée, dans l'ordre de lecture, et reste lisible de loin.
 - [ ] Le message « Connexion perdue » apparaît sous le bandeau d'annonces, en haut et au centre.
 
+Paroles de l'écran de chant, iso avec la fenêtre Lecture (sprint 5), sur l'écran réel du bar :
+
+- [ ] Sur un titre qui a un minutage au mot (`words.json` arrivé avec le paquet), chaque mot se colore au moment où il commence à être chanté, sans retard ni avance gênants, et reste coloré jusqu'à la ligne suivante.
+- [ ] Sur un titre sans minutage au mot, la ligne se remplit de gauche à droite à un rythme plausible pour la chanson (environ une demi-seconde par mot), puis reste colorée jusqu'à la ligne suivante.
+- [ ] Pendant un long passage instrumental, la ligne de silence affiche « ♪ ♪ ♪ », puis le décompte « ● ● ● » apparaît trois secondes avant la reprise et se réduit d'un point par seconde ; il est lisible de loin et ne chevauche ni les paroles, ni le QR code, ni le bandeau.
+- [ ] La ligne en cours apparaît en fondu à chaque changement de ligne, sans à-coup, et reste lisible de loin.
+- [ ] Le décalage des paroles réglé depuis la télécommande déplace aussi les mots colorés, pas seulement les lignes.
+- [ ] Le comportement est bien celui de la fenêtre Lecture de l'application de bureau (même titre, même instant : mêmes mots colorés, même décompte).
+
 Télécommande (`/remote`) sur le téléphone de l'animateur :
 
 - [ ] La page ne défile jamais, la barre d'onglets reste visible, y compris quand le clavier virtuel est ouvert.

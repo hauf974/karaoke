@@ -15,7 +15,7 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 ## Sprint en cours
 
-**Sprint 5** : passe humaine par Arnaud (`CHECKLIST_HUMAINE.md`, partie A puis partie B). Le jalon 7 est entièrement développé.
+**Sprint 5** : écran de chant iso avec la fenêtre Lecture de l'application de bureau (comportement des paroles). La passe humaine par Arnaud (`CHECKLIST_HUMAINE.md`, partie A puis partie B) vient ensuite, en sprint 6.
 
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
@@ -65,7 +65,18 @@ Choix techniques : `docs/DECISIONS.md`, section « Sprint 4 ». Ajouté en cours
 - **4.5 Administration.** Interrupteur « Tri automatique à l'ajout » dans /admin.
   - Acceptation : Playwright mobile, glisser-déposer au toucher émulé, « Trier automatiquement » toujours visible.
 
-### Sprint 5 : passe humaine
+### Sprint 5 : écran iso avec la Lecture
+
+Décision d'Arnaud : on reprend le comportement des paroles de la fenêtre Lecture, pas son aspect. Règles relevées, écarts volontaires et choix techniques : `docs/DECISIONS.md`, section « Sprint 5 ».
+
+- **5.1 Minutage au mot servi.** `GET /api/library/tracks/{id}/lyrics` joint `words` à chaque ligne quand un `words.json` valable (empreinte et lignes concordantes) accompagne le `lyrics.lrc`, sinon rien, sans erreur.
+- **5.2 Mots colorés au début de leur prononciation.** Un mot se colore d'un coup quand il commence et reste coloré jusqu'à la ligne suivante.
+- **5.3 Remplissage de ligne à l'estime.** Sans minutage au mot : 0,5 s par mot (au moins 1,2 s, au plus l'écart avec la ligne suivante).
+- **5.4 Silence et décompte.** Ligne vide affichée « ♪ ♪ ♪ » ; décompte « ● ● ● » pendant les 3 dernières secondes d'un passage instrumental d'au moins 4 s ; fondu à chaque nouvelle ligne.
+  - Acceptation : tests unitaires de chaque seuil (vitest et pytest), recette Playwright `screen-mots.spec.ts` en 1920x1080, 1366x768, 1280x720 et 1024x768 (mots colorés, remplissage, silence, décompte), recette du sprint 1 toujours verte (paroles jamais tronquées, trois lignes, zone du bandeau et du QR code libre).
+- **Reste à faire hors de ce sprint.** Le paquet d'envoi (`bundle.py`, worker) doit transporter `words.json` jusqu'à la bibliothèque : tant que ce n'est pas fait, seul le remplissage de ligne s'affiche en production.
+
+### Sprint 6 : passe humaine
 
 Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvés deviennent des éléments de backlog prioritaires.
 
