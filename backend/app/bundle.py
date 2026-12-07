@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import BinaryIO
 
 REQUIRED_FILES = {"vocal.opus", "instrumental.opus", "metadata.json"}
-OPTIONAL_FILES = {"lyrics.lrc"}
+# `words.json` : minutage au mot facultatif (format `mots.json` du workflow local),
+# accepté seulement à côté d'un `lyrics.lrc`.
+OPTIONAL_FILES = {"lyrics.lrc", "words.json"}
 MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 DURATION_TOLERANCE_SECONDS = 2.0
 
@@ -42,6 +44,27 @@ def parse_metadata(raw: bytes) -> BundleMetadata:
     return BundleMetadata(artist.strip(), title.strip(), float(duration))
 
 
+def check_words(directory: Path) -> bool:
+    """Valide le `words.json` facultatif d'un bundle extrait. Retourne sa présence.
+
+    Seule la forme est contrôlée ici : l'écran de chant n'utilise le fichier que
+    si son empreinte `lrc` correspond au `lyrics.lrc` voisin.
+    """
+    path = directory / "words.json"
+    if not path.exists():
+        return False
+    if not (directory / "lyrics.lrc").exists():
+        raise BundleError("words.json n'est accepté qu'avec lyrics.lrc")
+    try:
+        data = json.loads(path.read_bytes())
+    except (ValueError, UnicodeDecodeError):
+        raise BundleError("words.json n'est pas un JSON valide")
+    if not (isinstance(data, dict) and isinstance(data.get("lrc"), str)
+            and isinstance(data.get("lignes"), list)):
+        raise BundleError("words.json : objet avec lrc et lignes attendu")
+    return True
+
+
 def extract_bundle(upload: BinaryIO, destination: Path) -> tuple[BundleMetadata, bool]:
     """Extrait le zip dans `destination` sous des noms fixes. Retourne (métadonnées, paroles ?)."""
     try:
@@ -69,6 +92,7 @@ def extract_bundle(upload: BinaryIO, destination: Path) -> tuple[BundleMetadata,
             raise BundleError(f"Archive corrompue : {exc}")
 
     metadata = parse_metadata((destination / "metadata.json").read_bytes())
+    check_words(destination)
     return metadata, "lyrics.lrc" in members
 
 

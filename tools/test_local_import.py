@@ -54,6 +54,25 @@ def test_bundle_without_synced_lyrics_omits_them(tmp_path, lyrics):
     assert read_bundle(bundle)[0] == {"vocal.opus", "instrumental.opus", "metadata.json"}
 
 
+
+def test_bundle_carries_word_timings_next_to_the_lyrics(tmp_path):
+    result = make_result(tmp_path / "lib", "lyrics.lrc")
+    (tmp_path / "lib" / "artiste" / "titre" / "words.json").write_text('{"version": 1}', encoding="utf-8")
+    bundle = local_import.build_bundle(result, tmp_path / "lib", tmp_path / "b.zip")
+
+    assert read_bundle(bundle)[0] == {
+        "vocal.opus", "instrumental.opus", "lyrics.lrc", "words.json", "metadata.json",
+    }
+    with zipfile.ZipFile(bundle) as archive:
+        assert archive.read("words.json") == b'{"version": 1}'
+
+
+def test_word_timings_without_synced_lyrics_are_not_sent(tmp_path):
+    result = make_result(tmp_path / "lib", "lyrics.txt")
+    (tmp_path / "lib" / "artiste" / "titre" / "words.json").write_text("{}", encoding="utf-8")
+    bundle = local_import.build_bundle(result, tmp_path / "lib", tmp_path / "b.zip")
+    assert "words.json" not in read_bundle(bundle)[0]
+
 def test_script_requires_a_reference_and_a_password():
     script = Path(local_import.__file__)
     no_reference = subprocess.run(
