@@ -1,4 +1,4 @@
-import { CSSProperties, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { CSSProperties, Fragment, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AnnouncementPublic, DisplaySettings, NextUp, TrackSummary, api } from "../api";
 import { buildJoinUrl } from "../client/joinUrl";
 import { LoginGate } from "../components/LoginGate";
@@ -7,7 +7,7 @@ import {
   SIDE_LINE_COMFORTABLE_CHARS,
   lyricScale,
 } from "../lyrics/scale";
-import { LrcLine, LyricsView, selectLyrics } from "../lyrics/select";
+import { EMPTY_VIEW, LrcLine, LyricsView, sameView, selectLyrics } from "../lyrics/select";
 import { splitSung } from "../lyrics/sung";
 import { isTrackFinished, shouldRequestAdvance } from "../player/endOfTrack";
 import { PlayerEngine } from "../player/engine";
@@ -37,7 +37,6 @@ const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   session_code: null,
 };
 
-const EMPTY_VIEW: LyricsView = { previous: null, current: null, next: null, fill: 0 };
 const TONE_PROCESSOR_URL = "/assets/soundtouch-processor.js?v=2.1.1";
 
 // Chargé à la demande : seul l'écran en a besoin, jamais /admin ni /remote,
@@ -357,7 +356,9 @@ function Screen() {
       const engine = engineRef.current;
       if (engine) {
         const position = audiblePosition(engine.position(), 0, lyricsOffsetMs / 1000);
-        setView(selectLyrics(lyricsLines, position, trackMeta.duration_seconds));
+        // Pas de nouveau rendu tant que rien ne change à l'écran (pause, passage instrumental).
+        const nextView = selectLyrics(lyricsLines, position, trackMeta.duration_seconds);
+        setView((shown) => (sameView(shown, nextView) ? shown : nextView));
 
         // Pendant la fenêtre qui précède un enchaînement différé (écran
         // d'attente, bloc F), la position du moteur appartient encore à
@@ -441,28 +442,56 @@ function Screen() {
           ) : (
             <div className="lyrics">
               <p className="lyric lyric--previous" style={sideLineStyle(view.previous)}>
-                {view.previous}
+                {displayedText(view.previous)}
               </p>
+              {/* Clé sur le rang de la ligne : chaque nouvelle ligne rejoue
+                  l'apparition en fondu (comme dans la fenêtre Lecture). */}
               <p
-                className="lyric lyric--current"
+                key={view.index}
+                className={`lyric lyric--current${view.current === "" ? " lyric--silent" : ""}`}
                 style={
                   {
                     "--scale": lyricScale(view.current, CURRENT_LINE_COMFORTABLE_CHARS),
                   } as CSSProperties
                 }
               >
-                <span className="lyric__sung">{sung}</span>
-                {rest}
+                {view.current === "" ? (
+                  SILENCE_MARK
+                ) : view.words ? (
+                  view.words.map((word, position) => (
+                    <Fragment key={position}>
+                      {position > 0 ? " " : null}
+                      <span className={word.sung ? "lyric__sung" : undefined}>{word.text}</span>
+                    </Fragment>
+                  ))
+                ) : (
+                  <>
+                    <span className="lyric__sung">{sung}</span>
+                    {rest}
+                  </>
+                )}
               </p>
               <p className="lyric lyric--next" style={sideLineStyle(view.next)}>
-                {view.next}
+                {displayedText(view.next)}
               </p>
+              {view.countdown > 0 && (
+                <p className="lyrics-countdown" aria-hidden="true">
+                  {"● ".repeat(view.countdown).trim()}
+                </p>
+              )}
             </div>
           )}
         </>
       )}
     </div>
   );
+}
+
+// Ligne de silence (passage instrumental) : une ligne vide dans le .lrc.
+const SILENCE_MARK = "♪ ♪ ♪";
+
+function displayedText(text: string | null): string | null {
+  return text === "" ? SILENCE_MARK : text;
 }
 
 function sideLineStyle(text: string | null): CSSProperties {

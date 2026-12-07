@@ -106,9 +106,17 @@ export interface ClientMine {
   requests: ClientRequest[];
 }
 
+export interface LyricsWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface LyricsLine {
   time: number;
   text: string;
+  /** Minutage au mot, seulement si le serveur en a un valable pour ces paroles. */
+  words?: LyricsWord[] | null;
 }
 
 export interface LyricsResponse {

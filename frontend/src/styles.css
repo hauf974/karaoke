@@ -482,6 +482,9 @@ body.screen-mode {
 }
 
 .lyric--current {
+  /* Apparition en fondu à chaque nouvelle ligne (la clé React du paragraphe
+     change avec la ligne). */
+  animation: lyric-enter 0.25s ease-out;
   --lyric-size: clamp(1.75rem, 7vh, 5.5rem);
   color: #ffffff;
   /* Contour épais façon sous-titres : `paint-order` est indispensable, sinon
@@ -489,6 +492,45 @@ body.screen-mode {
      lettres. */
   -webkit-text-stroke: 0.13em #241b3a;
   paint-order: stroke fill;
+}
+
+@keyframes lyric-enter {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Ligne de silence : trois notes espacées, comme dans la fenêtre Lecture. */
+.lyric--silent {
+  letter-spacing: 0.3em;
+}
+
+/* Décompte « ● ● ● » avant une reprise après un long passage instrumental :
+   sous le bloc de paroles (hors de son flux, il ne le fait donc pas bouger),
+   avec le même contour que la ligne en cours. */
+.lyrics-countdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  margin: 1.5vh 0 0;
+  padding-left: 0.35em;
+  color: #ff7e5f;
+  font-size: clamp(1.75rem, 6vh, 4rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.35em;
+  -webkit-text-stroke: 0.13em #241b3a;
+  paint-order: stroke fill;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyric--current {
+    animation: none;
+  }
 }
 
 /* Remplissage progressif : partie déjà chantée dans le même flux de texte que
