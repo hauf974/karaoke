@@ -14,6 +14,7 @@ from app.models.base import utcnow
 from .config import WorkerSettings
 from .db import create_db_engine, create_session_factory, initialise_schema
 from .pipeline import orchestrator
+from .pipeline.reliability import ReliabilityCheckFailed
 from .pipeline.types import PipelineInput, PipelineResult
 
 log = logging.getLogger("worker.loop")
@@ -72,10 +73,15 @@ def reset_interrupted_jobs(session_factory: SessionFactory) -> int:
     return count
 
 
-def finish_with_error(session_factory: SessionFactory, job_id: int, message: str) -> None:
+def finish_with_error(
+    session_factory: SessionFactory,
+    job_id: int,
+    message: str,
+    status: ImportStatus = ImportStatus.ERROR,
+) -> None:
     with session_factory() as session:
         job = session.get(ImportJob, job_id)
-        job.status = ImportStatus.ERROR
+        job.status = status
         job.error_message = message[:2000]
         session.commit()
 
@@ -115,11 +121,17 @@ def process_job(session_factory: SessionFactory, job_id: int, pipeline: Pipeline
             youtube_url=job.youtube_url,
             artist=job.artist,
             title=job.title,
+            bypass_reliability_check=bool(job.bypass_reliability_check),
         )
 
     log.info(event("job_started", job_id=job_id))
     try:
         result = pipeline(pipeline_input)
+    except ReliabilityCheckFailed as exc:
+        # Section 5 : pas une erreur, la demande attend la décision de l'administrateur.
+        log.warning(event("job_to_check", job_id=job_id))
+        finish_with_error(session_factory, job_id, str(exc), status=ImportStatus.TO_CHECK)
+        return
     except Exception as exc:
         log.exception(event("job_failed", job_id=job_id))
         finish_with_error(session_factory, job_id, f"{type(exc).__name__}: {exc}")

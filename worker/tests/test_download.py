@@ -51,8 +51,10 @@ def test_query_uses_url_when_given():
     assert query == "https://exemple.org/v"
 
 
-def test_query_searches_artist_and_title():
-    assert build_query(pipeline_input(artist="Artiste", title="Titre")) == "ytsearch1:Artiste Titre"
+def test_query_never_falls_back_to_the_first_search_result():
+    # Le choix de la version (version_choice) fournit l'URL : plus de `ytsearch1:`.
+    with pytest.raises(DownloadError):
+        build_query(pipeline_input(artist="Artiste", title="Titre"))
 
 
 def test_query_requires_a_reference():
@@ -74,7 +76,7 @@ def test_download_produces_cd_quality_wav(tmp_path, fake_ytdlp):
     assert fake_ytdlp.queries == ["https://exemple.org/v"]
 
 
-def test_download_takes_first_search_result(tmp_path, fake_ytdlp):
+def test_download_takes_the_first_entry_of_a_playlist_answer(tmp_path, fake_ytdlp):
     fake_ytdlp.info = {
         "entries": [
             {"uploader": "Premier", "title": "Un", "duration": 2,
@@ -82,13 +84,12 @@ def test_download_takes_first_search_result(tmp_path, fake_ytdlp):
             {"uploader": "Second", "title": "Deux", "duration": 3},
         ]
     }
-    result = download_audio(pipeline_input(artist="Artiste", title="Titre"), tmp_path / "job")
+    result = download_audio(pipeline_input(youtube_url="https://exemple.org/v"), tmp_path / "job")
     assert result.uploader == "Premier"
-    assert fake_ytdlp.queries == ["ytsearch1:Artiste Titre"]
 
 
 def test_download_fails_when_nothing_found(tmp_path, fake_ytdlp):
     fake_ytdlp.write_file = False
     fake_ytdlp.info = {"entries": []}
     with pytest.raises(DownloadError):
-        download_audio(pipeline_input(artist="Artiste", title="Titre"), tmp_path / "job")
+        download_audio(pipeline_input(youtube_url="https://exemple.org/v"), tmp_path / "job")

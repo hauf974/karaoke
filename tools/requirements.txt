@@ -2,7 +2,9 @@
 # plateforme : voir l'en-tête de local_import.py).
 sqlalchemy>=2.0
 pydantic-settings>=2.6
-yt-dlp
+yt-dlp[default]
+# Choix de la version par artiste et titre (worker/worker/pipeline/version_choice.py).
+ytmusicapi
 demucs
 # diffq n'a pas de version précompilée pour Windows avec Python 3.12 : pip devrait
 # le compiler, ce qui exige les outils C++ de Visual Studio. diffq-fixed fournit le

@@ -22,11 +22,15 @@ class DownloadResult:
 
 
 def build_query(pipeline_input: PipelineInput) -> str:
+    """Adresse à télécharger.
+
+    Une demande par artiste et titre passe d'abord par le choix de la version
+    (`version_choice.choose_version`, appelé par l'orchestrateur), qui fournit
+    l'URL : plus de `ytsearch1:`, qui prenait le premier résultat venu.
+    """
     if pipeline_input.youtube_url:
         return pipeline_input.youtube_url
-    if pipeline_input.artist and pipeline_input.title:
-        return f"ytsearch1:{pipeline_input.artist} {pipeline_input.title}"
-    raise DownloadError("Ni URL ni couple artiste et titre dans la demande d'import")
+    raise DownloadError("Aucune URL à télécharger : la version doit être choisie avant le téléchargement")
 
 
 def download_audio(pipeline_input: PipelineInput, workdir: Path) -> DownloadResult:
