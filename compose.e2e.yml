@@ -23,9 +23,11 @@ services:
       <<: *e2e-passwords
     volumes:
       - ./e2e/start-web.sh:/e2e/start-web.sh:ro
+      # Bibliothèque en mémoire, partagée avec `seed-words` qui y dépose un
+      # words.json (volume nommé de type tmpfs, supprimé par `down --volumes`).
+      - e2e-library:/library
     tmpfs:
       - /data
-      - /library
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 2s
@@ -46,6 +48,25 @@ services:
     depends_on:
       web:
         condition: service_healthy
+
+  # Piste avec minutage au mot (tools/seed_e2e_words.py) : envoyée par l'API,
+  # puis son words.json est déposé sur le disque de la bibliothèque, l'envoi
+  # par paquet ne le transportant pas encore. Après `seed`, jamais en parallèle.
+  seed-words:
+    image: karaoke-e2e-web
+    pull_policy: never
+    command: ["python", "/repo/tools/seed_e2e_words.py"]
+    environment:
+      <<: *e2e-passwords
+      SERVER_URL: http://web:8000
+      LIBRARY_DIR: /library
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./tools:/repo/tools:ro
+      - e2e-library:/library
+    depends_on:
+      seed:
+        condition: service_completed_successfully
 
   e2e:
     build:
@@ -68,5 +89,11 @@ services:
     volumes:
       - ./e2e/artifacts:/e2e/artifacts
     depends_on:
-      seed:
+      seed-words:
         condition: service_completed_successfully
+
+volumes:
+  e2e-library:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
