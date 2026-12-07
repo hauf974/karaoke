@@ -1,7 +1,10 @@
+import json
+
 import pytest
 from sqlalchemy import text
 
 from app.db import apply_schema_migrations
+from app.lyrics import lyrics_fingerprint
 from app.models import TrackStatus
 from app.models.tracks import fold
 from tests.conftest import ADMIN_PASSWORD, REMOTE_PASSWORD
@@ -173,9 +176,44 @@ class TestLyricsRoute:
         body = response.json()
         assert body["offset_ms"] == 0
         assert body["lines"] == [
-            {"time": 1.0, "text": "Premier"},
-            {"time": 2.0, "text": "Second"},
+            {"time": 1.0, "text": "Premier", "words": None},
+            {"time": 2.0, "text": "Second", "words": None},
         ]
+
+    def test_joins_word_timings_when_words_file_matches(self, admin, make_track, settings):
+        raw = "[00:01.00]Un deux\n[00:05.00]Trois\n"
+        track = make_track("Artiste", "Titre", lyrics_bytes=raw.encode("utf-8"))
+        document = {
+            "version": 1,
+            "lrc": lyrics_fingerprint(raw),
+            "lignes": [
+                {"t": 1.0, "txt": "Un deux", "mots": [
+                    {"m": "Un", "d": 1.1, "f": 1.4}, {"m": "deux", "d": 1.6, "f": 2.0},
+                ]},
+                {"t": 5.0, "txt": "Trois", "mots": []},
+            ],
+        }
+        words_path = (settings.library_dir / track.lyrics_path).with_name("words.json")
+        words_path.write_text(json.dumps(document), encoding="utf-8")
+        lines = admin.get(f"/api/library/tracks/{track.id}/lyrics").json()["lines"]
+        assert lines[0]["words"] == [
+            {"text": "Un", "start": 1.1, "end": 1.4},
+            {"text": "deux", "start": 1.6, "end": 2.0},
+        ]
+        assert lines[1]["words"] is None
+
+    def test_ignores_words_file_of_another_lyrics_version(self, admin, make_track, settings):
+        track = make_track("Artiste", "Titre", lyrics_bytes=b"[00:01.00]Un deux\n")
+        document = {
+            "version": 1,
+            "lrc": lyrics_fingerprint("[00:01.00]Une autre version\n"),
+            "lignes": [{"t": 1.0, "txt": "Un deux", "mots": [{"m": "Un", "d": 1.1, "f": 1.4}]}],
+        }
+        words_path = (settings.library_dir / track.lyrics_path).with_name("words.json")
+        words_path.write_text(json.dumps(document), encoding="utf-8")
+        response = admin.get(f"/api/library/tracks/{track.id}/lyrics")
+        assert response.status_code == 200
+        assert response.json()["lines"] == [{"time": 1.0, "text": "Un deux", "words": None}]
 
     def test_track_without_lyrics_is_404(self, admin, make_track):
         track = make_track("Artiste", "Titre", lyrics_bytes=None, status=TrackStatus.LYRICS_MISSING)

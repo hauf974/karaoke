@@ -11,7 +11,7 @@ from ..auth import require_any_role
 from ..config import Settings, get_settings
 from ..db import get_session
 from ..history import most_played, play_counts
-from ..lyrics import parse_lrc
+from ..lyrics import WORDS_FILE_NAME, load_word_timings, parse_lrc
 from ..lyrics_index import search_lyrics
 from ..models import Track, TrackStatus
 from ..models.tracks import fold
@@ -138,9 +138,19 @@ def get_track_audio(
     return FileResponse(path, media_type="audio/ogg; codecs=opus")
 
 
+class LyricsWordRead(BaseModel):
+    text: str
+    start: float
+    end: float
+
+
 class LyricsLineRead(BaseModel):
     time: float
     text: str
+    # Minutage au mot (début et fin de chaque mot, en secondes), seulement si
+    # un `words.json` valable accompagne le `lyrics.lrc` ; sinon `None` et
+    # l'écran remplit la ligne à l'estime.
+    words: list[LyricsWordRead] | None = None
 
 
 class LyricsRead(BaseModel):
@@ -162,9 +172,20 @@ def get_track_lyrics(
     path = _resolve_library_file(settings, track.lyrics_path)
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Le fichier de paroles a disparu du disque")
-    lines = parse_lrc(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    lines = parse_lrc(raw)
+    words = load_word_timings(raw, path.with_name(WORDS_FILE_NAME), lines) or [None] * len(lines)
     return LyricsRead(
-        lines=[LyricsLineRead(time=line.time, text=line.text) for line in lines],
+        lines=[
+            LyricsLineRead(
+                time=line.time,
+                text=line.text,
+                words=None
+                if line_words is None
+                else [LyricsWordRead(text=w.text, start=w.start, end=w.end) for w in line_words],
+            )
+            for line, line_words in zip(lines, words)
+        ],
         offset_ms=track.lyrics_offset_ms,
     )
 
