@@ -33,12 +33,24 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
+      args:
+        # Poids Whisper préchargés dans l'image : toujours le couple utilisé à
+        # l'exécution, pour qu'aucun téléchargement n'ait lieu en soirée.
+        WHISPER_PRELOAD: "${WORKER_WHISPER_ENGINE:-openai}:${WORKER_WHISPER_MODEL:-small}"
     image: karaoke-worker
     cpu_shares: 256
     env_file:
       - path: app.env
         required: true
         format: raw
+    environment:
+      # Calage au mot sur la voix isolée (sprint 5) : WORKER_ALIGN=0 le coupe.
+      # Moteur openai ou faster-whisper ; valeurs provisoires en attendant les
+      # mesures. Les surcharger dans le .env à la racine (lu par compose), puis
+      # reconstruire l'image pour précharger les bons poids.
+      WORKER_ALIGN: "${WORKER_ALIGN:-1}"
+      WORKER_WHISPER_ENGINE: "${WORKER_WHISPER_ENGINE:-openai}"
+      WORKER_WHISPER_MODEL: "${WORKER_WHISPER_MODEL:-small}"
     volumes:
       - karaoke_data:/data
       - karaoke_library:/library
@@ -46,7 +58,9 @@ services:
       resources:
         limits:
           cpus: "1.0"
-          memory: 3g
+          # 4g depuis le sprint 5 : Demucs (libéré avant Whisper) puis Whisper
+          # dans le même processus ; pic mesuré dans docs/DECISIONS.md.
+          memory: 4g
     restart: unless-stopped
 
 volumes:
