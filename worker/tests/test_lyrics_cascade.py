@@ -263,3 +263,60 @@ def test_cascade_reports_nothing(httpserver):
 def test_cascade_stops_on_instrumental(httpserver):
     httpserver.expect_request("/api/get").respond_with_json({"instrumental": True})
     assert cascade(httpserver, other=lambda *a, **o: LRC).kind == "none"
+
+
+# --------------------------------------------------------------------------- décalage et format des balises
+
+def test_format_time_rounds_before_splitting():
+    assert lyrics.format_time(59.999) == "01:00.00"
+
+
+class TestNormalizeLrcOffsetAndFormat:
+    def test_offset_is_applied_to_the_stamps_and_removed(self):
+        text = "[offset:+500]\n[00:10.00] a\n[00:20.00] b\n[00:00.30] c\n"
+        # Convention du serveur : temps affiché = balise moins décalage, borné à 0.
+        assert lyrics.normalize_lrc(text, 200) == "[00:09.50] a\n[00:19.50] b\n[00:00.00] c\n"
+
+    def test_negative_offset_advances_the_stamps(self):
+        text = "[00:10.00] a\n[offset:-1500]\n[00:20.00] b\n[00:30.00] c\n"
+        assert lyrics.normalize_lrc(text, 200) == "[00:11.50] a\n[00:21.50] b\n[00:31.50] c\n"
+
+    def test_alternative_stamp_formats_are_rewritten_for_the_server(self):
+        text = "[00:12:50] a\n[0:20] b\n[100:00.00] trop tard\n[00:30.5] c\n"
+        assert lyrics.normalize_lrc(text) == "[00:12.50] a\n[00:20.00] b\n[00:30.50] c\n"
+
+    def test_a_line_beyond_99_minutes_is_dropped_even_with_an_offset(self):
+        text = "[00:01.00] a\n[00:02.00] b\n[00:03.00] c\n[99:59.99] limite\n[100:00.00] hors\n"
+        assert lyrics.normalize_lrc(text) == "[00:01.00] a\n[00:02.00] b\n[00:03.00] c\n[99:59.99] limite\n"
+
+    def test_the_result_is_read_identically_by_the_server(self):
+        import re
+
+        written = lyrics.normalize_lrc("[offset:250]\n[00:12:50] a\n[00:20.00] b\n[00:30.00] c\n")
+        # Seul format lu par le serveur (`_TIMESTAMP` de backend/app/lyrics.py), et plus aucun décalage.
+        server = re.compile(r"\[(\d{1,2}):(\d{2}(?:\.\d{1,3})?)\]")
+        assert "offset" not in written
+        assert [m.group(0) for m in server.finditer(written)] == ["[00:12.25]", "[00:19.75]", "[00:29.75]"]
+
+
+class TestElrcOffsetAndOrder:
+    UNSORTED = (
+        "[offset:1000]\n"
+        "[00:20.00] <00:20.00> Deux <00:20.50> bis\n"
+        "[00:10.00] <00:10.00> Un <00:10.50> mot <00:11.00>\n"
+        "[00:30.00] <00:30.00> Trois\n"
+    )
+
+    def test_lines_are_sorted_and_shifted_by_the_offset(self):
+        lines = lyrics.parse_elrc(self.UNSORTED)
+        assert [line.time for line in lines] == [9.0, 19.0, 29.0]
+        assert lines[0].words == (TimedWord("Un", 9.0, 9.5), TimedWord("mot", 9.5, 10.0))
+        assert lines[1].words[0].start == 19.0
+
+    def test_the_lrc_made_from_an_elrc_has_no_offset_and_is_sorted(self):
+        lrc = lyrics.elrc_to_lrc(lyrics.parse_elrc(self.UNSORTED))
+        assert lrc == "[00:09.00]Un mot\n[00:19.00]Deux bis\n[00:29.00]Trois\n"
+
+    def test_elrc_to_lrc_sorts_stably(self):
+        lines = [ElrcLine(5.0, "b", ()), ElrcLine(1.0, "a", ()), ElrcLine(5.0, "c", ())]
+        assert lyrics.elrc_to_lrc(lines) == "[00:01.00]a\n[00:05.00]b\n[00:05.00]c\n"

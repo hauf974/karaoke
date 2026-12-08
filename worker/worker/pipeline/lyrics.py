@@ -43,6 +43,10 @@ MAX_DURATION_GAP_SECONDS = 3
 MAX_LAST_LINE_OVERRUN_SECONDS = 20
 
 _TIMESTAMP = re.compile(r"\[(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)\]")
+# Balise de décalage : le serveur d'affichage la soustrait aux lignes et aux mots.
+_OFFSET_TAG = re.compile(r"\[offset:\s*([+-]?\d+)\s*\]", re.IGNORECASE)
+# Dernier temps que le serveur sait lire (`[99:59.99]`), en centièmes de seconde.
+MAX_LRC_CENTISECONDS = 99 * 6000 + 5999
 _WORD_TIMESTAMP = re.compile(r"<(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)>")
 _METADATA = re.compile(r"^\s*\[(ar|ti|al|by|length|la|re|ve|offset|au|id):[^\]]*\]\s*$", re.IGNORECASE)
 _SECTION = re.compile(r"^\s*[\[(][^\])]{1,40}[\])]\s*$")  # « [Refrain] », « (x2) » seuls sur la ligne
@@ -180,17 +184,48 @@ def is_lrc(text: str) -> bool:
 
 
 def format_time(value: float) -> str:
-    value = max(value, 0.0)
-    return f"{int(value // 60):02d}:{value % 60:05.2f}"
+    centiseconds = round(max(value, 0.0) * 100)  # arrondi d'abord : 59,999 s ne doit pas donner « 60.00 »
+    return f"{centiseconds // 6000:02d}:{centiseconds % 6000 / 100:05.2f}"
+
+
+def offset_seconds(text: str) -> float:
+    """Décalage `[offset:±ms]` du fichier en secondes (0 sans balise), comme le serveur le lit."""
+    match = _OFFSET_TAG.search(text)
+    return int(match.group(1)) / 1000.0 if match else 0.0
+
+
+def _shifted(value: float, offset: float) -> float:
+    """Temps affiché : balise moins décalage, borné à 0 (convention du serveur)."""
+    return max(value - offset, 0.0)
 
 
 def build_lrc(lines: list[tuple[float, str]]) -> str:
     return "\n".join(f"[{format_time(t)}]{text}" for t, text in lines) + "\n"
 
 
+def _rewrite_stamps(text: str) -> str:
+    """Applique `[offset:]` aux balises, les réécrit en `[mm:ss.xx]` (le seul format que le serveur lit)
+    et écarte les temps au-delà de 99 minutes ; la ligne `[offset:]` disparaît."""
+    offset = offset_seconds(text)
+    out = []
+    for raw in text.split("\n"):
+        if _OFFSET_TAG.search(raw):
+            continue
+        stamps = list(_TIMESTAMP.finditer(raw))
+        if not stamps or _METADATA.match(raw):
+            out.append(raw)
+            continue
+        times = [_shifted(_seconds(stamp), offset) for stamp in stamps]
+        kept = [t for t in times if round(t * 100) <= MAX_LRC_CENTISECONDS]
+        if kept:
+            out.append("".join(f"[{format_time(t)}]" for t in kept) + _TIMESTAMP.sub("", raw))
+    return "\n".join(out)
+
+
 def normalize_lrc(text: str, duration: float | None = None) -> str:
     """Retourne un .lrc propre, ou lève `LyricsError` s'il ne convient pas à cette version."""
     text = text.replace("﻿", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = _rewrite_stamps(text)
     with_text = [line for line in lrc_lines(text) if line[1]]
     if len(with_text) < MIN_LINES:
         raise LyricsError("pas assez de lignes minutées")
@@ -230,6 +265,7 @@ def parse_elrc(text: str) -> list[ElrcLine]:
     si la ligne en a une, sinon le début de la ligne suivante (une seconde au plus).
     """
     parsed: list[tuple[float, list[tuple[float, str]], float | None, str]] = []
+    offset = offset_seconds(text)
     for raw in text.splitlines():
         stamp = _TIMESTAMP.match(raw.strip())
         if not stamp or _METADATA.match(raw):
@@ -240,14 +276,17 @@ def parse_elrc(text: str) -> list[ElrcLine]:
         timed: list[tuple[float, str]] = []
         trailing_end = None
         for index in range(1, len(pieces) - 1, 3):
-            start = int(pieces[index]) * 60 + float(pieces[index + 1].replace(":", "."))
+            start = _shifted(int(pieces[index]) * 60 + float(pieces[index + 1].replace(":", ".")), offset)
             word = pieces[index + 2].strip()
             if word:
                 timed.append((start, word))
             else:
                 trailing_end = start
         plain = " ".join(_WORD_TIMESTAMP.sub(" ", body).split())
-        parsed.append((_seconds(stamp), timed, trailing_end, plain))
+        line_time = _shifted(_seconds(stamp), offset)
+        if round(line_time * 100) <= MAX_LRC_CENTISECONDS:
+            parsed.append((line_time, timed, trailing_end, plain))
+    parsed.sort(key=lambda entry: entry[0])  # tri stable, comme le serveur
 
     lines: list[ElrcLine] = []
     for position, (line_time, timed, trailing_end, plain) in enumerate(parsed):
@@ -269,7 +308,7 @@ def parse_elrc(text: str) -> list[ElrcLine]:
 
 def elrc_to_lrc(lines: list[ElrcLine]) -> str:
     """.lrc ligne à ligne (balises de mot retirées), lisible par l'écran de chant."""
-    return build_lrc([(line.time, line.text) for line in lines])
+    return build_lrc([(line.time, line.text) for line in sorted(lines, key=lambda line: line.time)])
 
 
 # --------------------------------------------------------------------------- recherches
