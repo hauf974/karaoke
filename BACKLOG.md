@@ -17,6 +17,8 @@ Tenu par le product owner (Claude). Arnaud, client final, tranche les questions 
 
 **Sprint 5** : passe humaine par Arnaud (`CHECKLIST_HUMAINE.md`, partie A puis partie B). Le jalon 7 est entièrement développé.
 
+Volet worker du sprint 5 fusionné dans `main` le 8 décembre 2026 (voir plus bas). Restent : l'essai réel du traitement sur la VM de dev (Demucs au-dessus de 4 Go de mémoire, modèle Whisper à fixer d'après les mesures de `~/bench`) et la recette Playwright de la branche `sprint-5-ecran-iso` (écran iso avec la Lecture), suspendue à la demande d'Arnaud, avant sa fusion.
+
 ## Sprints planifiés (jalon 7 : ergonomie et mémoire)
 
 ### Sprint 0 : organisation du suivi (terminé)
@@ -71,7 +73,7 @@ Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvé
 
 ### Sprint 5, volet worker : alignement sur le workflow local
 
-Branche `sprint-5-worker-local`. Choix techniques : `docs/DECISIONS.md`, section « Sprint 5 (alignement du worker sur le workflow local) ».
+Branche `sprint-5-worker-local`, fusionnée dans `main` le 8 décembre 2026. Choix techniques : `docs/DECISIONS.md`, section « Sprint 5 (alignement du worker sur le workflow local) ».
 
 - **5.W1 Choix de la version.** Recherche YouTube Music puis YouTube et classement du workflow local à la place de `ytsearch1:` ; aucune version conforme : « à vérifier », contournement administrateur conservé.
 - **5.W2 Paroles en cascade.** eLRC, LRCLIB exact puis élargi, sites tiers facultatifs, texte brut aligné par Whisper.
