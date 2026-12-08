@@ -262,3 +262,12 @@ class TestChooseVersion:
         chosen = vc.choose_version("A", "T", has_synced_lyrics=broken,
                                    rank=self.ranked(ytm(url="u1"), ytm(url="u2")))
         assert chosen.url == "u1"
+
+
+def test_search_without_any_result_is_sent_to_check():
+    from worker.pipeline.reliability import ReliabilityCheckFailed
+
+    with pytest.raises(ReliabilityCheckFailed, match="aucun résultat de recherche pour cette demande"):
+        vc.choose_version("A", "T", rank=lambda a, t: vc.ranked_candidates(
+            a, t, ytmusic=lambda *_: [], youtube=lambda *_: []))
+    assert issubclass(VersionSearchError, ReliabilityCheckFailed)

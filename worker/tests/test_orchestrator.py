@@ -337,3 +337,28 @@ def test_attach_without_whisper(tmp_path, whisper, monkeypatch, config, availabl
     result = attach(tmp_path, FoundLyrics(kind="synced", source="lrclib", lrc=LRC), config=config)
     assert result.synced and not (tmp_path / "words.json").exists()
     assert whisper.instances == []
+
+
+def test_unexpected_lyrics_failure_does_not_fail_the_import(tmp_path, stubbed_steps, monkeypatch, caplog):
+    def broken(artist, title, duration):
+        raise KeyError("forme inattendue")
+
+    monkeypatch.setattr(orchestrator, "find_lyrics", broken)
+    with caplog.at_level("INFO", logger="worker.pipeline"):
+        result = run_job(tmp_path)
+    assert result.status is TrackStatus.LYRICS_MISSING and result.lyrics_path is None
+    assert (tmp_path / "library" / result.vocal_path).exists()
+    assert "event=lyrics_failed job_id=7" in caplog.text
+
+
+def test_device_selection_failure_does_not_fail_the_import(tmp_path, whisper, monkeypatch, caplog):
+    from worker.pipeline.separate import SeparationError
+
+    def no_device():
+        raise SeparationError("périphérique indisponible")
+
+    monkeypatch.setattr(orchestrator, "select_device", no_device)
+    with caplog.at_level("INFO", logger="worker.pipeline"):
+        result = attach(tmp_path, FoundLyrics(kind="synced", source="lrclib", lrc=LRC))
+    assert result.synced and (tmp_path / "lyrics.lrc").read_text(encoding="utf-8") == LRC
+    assert "event=calage_failed job_id=7" in caplog.text

@@ -19,6 +19,8 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from .reliability import ReliabilityCheckFailed
+
 log = logging.getLogger("worker.pipeline")
 
 MIN_DURATION_SECONDS = 120
@@ -50,8 +52,11 @@ ARCHIVE_SOURCES = ["ina", "archive", "archives", "extrait", "emission", "televis
                    "documentaire", "teaser", "bande annonce", "jt", "tv", "replay"]
 
 
-class VersionSearchError(Exception):
-    """Aucune recherche n'a donné de résultat (moteurs en panne ou recherche vide)."""
+class VersionSearchError(ReliabilityCheckFailed):
+    """Aucune recherche n'a donné de résultat (moteurs en panne ou recherche vide).
+
+    Hérite de `ReliabilityCheckFailed` : la demande part « à vérifier » et l'administrateur
+    peut la relancer par URL, au lieu d'une erreur dure."""
 
 
 @dataclass
@@ -283,7 +288,7 @@ def search_youtube(
                 source="topic" if topic else "yt",
             )
     if not candidates and errors:
-        raise VersionSearchError(errors[-1])
+        raise VersionSearchError(f"recherche YouTube en échec ({errors[-1]})")
     return list(candidates.values())
 
 
@@ -306,7 +311,9 @@ def ranked_candidates(
         except Exception as error:
             errors.append(f"YouTube : {error}")
     if not candidates:
-        raise VersionSearchError("aucun résultat (" + " ; ".join(errors or ["recherche vide"]) + ")")
+        raise VersionSearchError(
+            "aucun résultat de recherche pour cette demande (" + " ; ".join(errors or ["recherche vide"]) + ")"
+        )
     return sorted(candidates, key=lambda c: (c.status == STATUS_OK, c.score), reverse=True)
 
 

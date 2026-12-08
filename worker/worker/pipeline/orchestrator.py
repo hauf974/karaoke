@@ -15,7 +15,15 @@ from .download import DownloadError, DownloadResult, download_audio
 from .library import slugify
 # `fetch_lyrics` (LRCLIB exact seul) reste exposé ici : le workflow local d'Arnaud
 # l'appelle sous le nom `orchestrator.fetch_lyrics` (version d'interface 7).
-from .lyrics import NO_LYRICS, FoundLyrics, LyricsResult, fetch_lyrics, find_lyrics, has_exact_synced_lyrics  # noqa: F401
+from .lyrics import (  # noqa: F401
+    NO_LYRICS,
+    NOTHING_FOUND,
+    FoundLyrics,
+    LyricsResult,
+    fetch_lyrics,
+    find_lyrics,
+    has_exact_synced_lyrics,
+)
 from .normalize import normalize
 from .reliability import ReliabilityCheckFailed
 from .separate import release_model, select_device, separate
@@ -134,21 +142,22 @@ def attach_lyrics(
                  "disabled" if not config.enabled else "stable_ts_missing")
     else:
         open_session = session_factory or WhisperSession
-        with timed(job_id, "align", on_step), open_session(config, select_device()) as session:
-            text = found.lrc or found.plain
-            try:
-                language, origin = align.choose_language(text, session, vocal_path)
-                log.info("event=language job_id=%s langue=%s origine=%r", job_id, language, origin)
-                if found.kind == "synced":
-                    write_words(destination, align.check_timing(vocal_path, found.lrc, language, session), job_id)
-                else:
-                    lrc, document = align.align_plain_text(vocal_path, found.plain, language, session, duration)
-                    lrc_path.write_text(lrc, encoding="utf-8")
-                    write_words(destination, document, job_id)
-            except AlignmentError as error:
-                log.warning("event=calage_failed job_id=%s error=%s", job_id, error)
-            except Exception:  # un calage raté ne doit jamais faire échouer l'import
-                log.exception("event=calage_failed job_id=%s", job_id)
+        try:  # un calage raté (même le choix du périphérique) ne doit jamais faire échouer l'import
+            with timed(job_id, "align", on_step), open_session(config, select_device()) as session:
+                text = found.lrc or found.plain
+                try:
+                    language, origin = align.choose_language(text, session, vocal_path)
+                    log.info("event=language job_id=%s langue=%s origine=%r", job_id, language, origin)
+                    if found.kind == "synced":
+                        write_words(destination, align.check_timing(vocal_path, found.lrc, language, session), job_id)
+                    else:
+                        lrc, document = align.align_plain_text(vocal_path, found.plain, language, session, duration)
+                        lrc_path.write_text(lrc, encoding="utf-8")
+                        write_words(destination, document, job_id)
+                except AlignmentError as error:
+                    log.warning("event=calage_failed job_id=%s error=%s", job_id, error)
+        except Exception:
+            log.exception("event=calage_failed job_id=%s", job_id)
     if lrc_path.exists():
         return LyricsResult(lrc_path, synced=True)
     path = destination / "lyrics.txt"
@@ -201,7 +210,11 @@ def run(
         relative = destination.relative_to(library_dir)
 
         with timed(job_id, "lyrics", on_step):
-            found = find_lyrics(artist, title, downloaded.duration_seconds)
+            try:
+                found = find_lyrics(artist, title, downloaded.duration_seconds)
+            except Exception:  # une réponse inattendue d'une source ne doit pas faire échouer l'import
+                log.exception("event=lyrics_failed job_id=%s", job_id)
+                found = NOTHING_FOUND
         log.info("event=lyrics_source job_id=%s kind=%s source=%s", job_id, found.kind, found.source)
         lyrics = attach_lyrics(
             found, destination, destination / "vocal.opus", downloaded.duration_seconds,
