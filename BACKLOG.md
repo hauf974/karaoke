@@ -69,6 +69,17 @@ Choix techniques : `docs/DECISIONS.md`, section « Sprint 4 ». Ajouté en cours
 
 Arnaud parcourt `CHECKLIST_HUMAINE.md`, partie A puis partie B. Les bugs trouvés deviennent des éléments de backlog prioritaires.
 
+### Sprint 5, volet worker : alignement sur le workflow local
+
+Branche `sprint-5-worker-local`. Choix techniques : `docs/DECISIONS.md`, section « Sprint 5 (alignement du worker sur le workflow local) ».
+
+- **5.W1 Choix de la version.** Recherche YouTube Music puis YouTube et classement du workflow local à la place de `ytsearch1:` ; aucune version conforme : « à vérifier », contournement administrateur conservé.
+- **5.W2 Paroles en cascade.** eLRC, LRCLIB exact puis élargi, sites tiers facultatifs, texte brut aligné par Whisper.
+- **5.W3 Calage au mot.** `words.json` à côté de `lyrics.lrc`, jamais bloquant, niveau de doute journalisé.
+- **5.W4 Mémoire.** Demucs libéré avant Whisper, poids Whisper dans l'image, réglages par variables d'environnement, limite du worker à 4 Go.
+- **5.W5 Paquets.** `words.json` facultatif dans les paquets envoyés depuis le PC, y compris au remplacement.
+- Reste à trancher : modèle et moteur Whisper définitifs, d'après les mesures de l'agent de mesure.
+
 ## Plus tard (non planifié)
 
 - Dette technique : deux entrées épinglées à la même position ont un ordre indéterminé entre elles. Le glisser-déposer renormalise désormais les rangs, mais « Attendre », la reprise après redémarrage et l'annulation du tri peuvent encore en produire.

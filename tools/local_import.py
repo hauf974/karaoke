@@ -42,7 +42,8 @@ Utilisation (le mot de passe d'administration est lu dans ADMIN_PASSWORD, jamais
     python tools/local_import.py --server https://... "https://www.youtube.com/watch?v=..."
 
 Le paquet envoyé (zip) contient vocal.opus, instrumental.opus, metadata.json et, si des
-paroles synchronisées existent, lyrics.lrc. Des paroles brutes seules ne sont pas envoyées.
+paroles synchronisées existent, lyrics.lrc, accompagné de words.json (minutage au mot) quand
+le calage Whisper l'a produit. Des paroles brutes seules ne sont pas envoyées.
 """
 
 import argparse
@@ -77,6 +78,9 @@ def build_bundle(result: PipelineResult, library_dir: Path, destination: Path) -
         archive.write(library_dir / result.instrumental_path, "instrumental.opus")
         if result.lyrics_path and result.lyrics_path.endswith(".lrc"):
             archive.write(library_dir / result.lyrics_path, "lyrics.lrc")
+            words = (library_dir / result.lyrics_path).with_name("words.json")
+            if words.is_file():
+                archive.write(words, "words.json")
         archive.writestr("metadata.json", json.dumps(metadata, ensure_ascii=False))
     return destination
 

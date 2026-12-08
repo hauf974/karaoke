@@ -12,6 +12,8 @@ from demucs.apply import apply_model
 from demucs.audio import AudioFile
 from demucs.pretrained import get_model
 
+from .align import trim_memory
+
 log = logging.getLogger("worker.pipeline")
 
 MODEL_NAME = "mdx_extra_q"
@@ -54,6 +56,12 @@ def load_model():
     model.eval()
     log.info("event=model_loaded model=%s seconds=%.1f", MODEL_NAME, time.monotonic() - started)
     return model
+
+
+def release_model() -> None:
+    """Libère le modèle Demucs (rechargé au besoin à l'import suivant) avant de charger Whisper."""
+    load_model.cache_clear()
+    trim_memory()
 
 
 def encode_opus(samples: np.ndarray, sample_rate: int, destination: Path) -> None:

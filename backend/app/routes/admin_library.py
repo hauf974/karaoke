@@ -38,6 +38,10 @@ router = APIRouter(
 )
 
 
+# Minutage au mot facultatif, rangé à côté de lyrics.lrc (sprint 5).
+WORDS_FILE = "words.json"
+
+
 class TrackRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -244,6 +248,12 @@ def replace_track(
             lyrics_destination = target_dir / "lyrics.lrc"
             lyrics_destination.unlink(missing_ok=True)
             shutil.move(str(content / "lyrics.lrc"), str(lyrics_destination))
+            # Le minutage au mot suit toujours le .lrc qu'il décrit : celui d'avant
+            # est retiré même si le nouveau bundle n'en apporte pas.
+            words_destination = target_dir / WORDS_FILE
+            words_destination.unlink(missing_ok=True)
+            if (content / WORDS_FILE).exists():
+                shutil.move(str(content / WORDS_FILE), str(words_destination))
             track.lyrics_path = str(relative_dir / "lyrics.lrc")
             index_lyrics(session, track.id, lyrics_destination.read_text(encoding="utf-8"))
         track.duration_seconds = duration
